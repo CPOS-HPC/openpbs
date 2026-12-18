@@ -14,12 +14,12 @@ import tempfile
 
 root = Path.cwd()
 base = root / 'packaging'
-from versioning import profile, check_version, version, release, template, release_pattern, upstream
+from versioning import profile, check_version, version, release, rpm_release, template, release_pattern, upstream
 out = root / 'artifacts'
-if profile == 'official':
-    out = out / 'official'
+if profile == 'compat':
+    out = out / 'compat'
     if out.is_symlink():
-        sys.exit('Refusing symlinked official output')
+        sys.exit('Refusing symlinked compat output')
 pin = sp.check_output(['git', 'rev-parse', 'HEAD'], universal_newlines=True).strip()
 slim = os.getenv('SLIM') or '0'
 spec = out / 'SPECS/openpbs.spec'
@@ -71,7 +71,7 @@ def check():
     require(query('getconf', 'GNU_LIBC_VERSION') == 'glibc 2.28', 'Expected glibc 2.28')
     require(query('rpm', '-q', '--qf', '%{VERSION}', 'postgresql-contrib') == '10.23',
             'Expected PostgreSQL 10.23 contrib in the build environment')
-    if profile == 'official':
+    if profile == 'compat':
         require(shutil.which('eu-readelf'), 'Install elfutils to inspect DWARF')
     print(pin, query('gcc', '-dumpfullversion'), query('rpm', '--version'), 'jobs', jobs)
 
@@ -92,8 +92,8 @@ def prepare():
         with archive.open('wb') as target:
             sp.check_call(['gzip', '-nc', str(tar)], stdout=target)
         tree = Path(tmp) / ('openpbs-' + version)
-        text = re.sub(release_pattern, '%define pbs_release '+release+'%{?dist}', template)
-        if profile == 'official':
+        text = re.sub(release_pattern, '%define pbs_release '+rpm_release+'%{?dist}', template)
+        if profile == 'compat':
             require(text.count('%set_build_flags\n') == 1, 'Unexpected flag setup')
             text = text.replace('%set_build_flags\n', (base / 'rpm/official-flags.inc').read_text())
         names, hashes, declarations, applications = [], set(), [], []
@@ -130,7 +130,7 @@ def build(action):
     source_commit = pin
     if rebuild:
         check()
-        srpm = out / ('SRPMS/openpbs-%s-%s.el8.src.rpm' % (version, release))
+        srpm = out / ('SRPMS/openpbs-%s-%s.el8.src.rpm' % (version, rpm_release))
         require(srpm.is_file(), 'Build the requested SRPM first')
         prior = json.loads((out / 'manifests/build-info.json').read_text())
         require(prior.get('profile', 'hardened') == profile, 'Wrong SRPM profile')
@@ -159,7 +159,7 @@ def build(action):
                 upstream_ref='master', upstream_commit=upstream, version=version,
                 downstream_commit=source_commit, driver_commit=pin,
                 downstream_dirty=bool(query('git', 'status', '--porcelain')),
-                downstream_release=release+'.el8', source_date_epoch=int(os.environ['SOURCE_DATE_EPOCH']),
+                downstream_release=rpm_release+'.el8', source_date_epoch=int(os.environ['SOURCE_DATE_EPOCH']),
                 build_timestamp_utc=datetime.datetime.utcnow().isoformat()+'Z',
                 os_release=Path('/etc/rocky-release').read_text().strip(),
                 architecture=os.uname().machine, gcc_version=query('gcc', '--version').splitlines()[0],
@@ -178,7 +178,7 @@ def build(action):
     if action != 'srpm' and sp.call(['rpm', '-q', '--quiet', 'libtool-ltdl-devel']) != 0:
         args[0] = base / 'scripts/rocky8-local.sh'
     run(*args, *(['--rebuild', srpm] if rebuild else ['-bs' if action == 'srpm' else '-ba', spec]))
-    if profile == 'official' and action != 'srpm':
+    if profile == 'compat' and action != 'srpm':
         log.flush()
         calls = [shlex.split(line)[2:] for line in Path(log.name).read_text(errors='replace').splitlines()
                  if line.startswith('+ ../configure ')]
@@ -194,7 +194,7 @@ def build(action):
         makefile = (generated / 'Makefile').read_text()
         info['effective_flags'] = {key: re.search('^'+key+' = *(.*)$', makefile, re.M).group(1)
                                    for key in ('CFLAGS', 'CXXFLAGS', 'CPPFLAGS', 'LDFLAGS', 'hwloc_lib')}
-        if profile == 'official':
+        if profile == 'compat':
             require(info['effective_flags'] == dict(CFLAGS='-g -O2', CXXFLAGS='-g -O2',
                     CPPFLAGS='', LDFLAGS='', hwloc_lib='-lhwloc'), 'Official build flags changed')
     files = sorted(list(work.glob('RPMS/*/*.rpm')) + list(work.glob('SRPMS/*.rpm')))
@@ -223,7 +223,7 @@ if action == 'clean':
     if out.exists():
         require((out / '.openpbs-build').is_file(), 'Unmanaged artifacts directory')
         for child in out.iterdir():
-            if child.name in ("vm", "official"):
+            if child.name in ("vm", "official", "compat"):
                 continue
             if child.is_dir() and not child.is_symlink():
                 shutil.rmtree(str(child))
@@ -235,11 +235,8 @@ if action == 'clean':
             out.rmdir()
     sys.exit()
 require(re.fullmatch('[1-9][0-9]*', release) and slim in ('0', '1'), 'Invalid RELEASE or SLIM')
-if profile == 'official':
+if profile == 'compat':
     require(slim == '0', 'The official profile requires debug packages')
-    require((version, release) == ('26.12.01', '3'), 'The Rocky 8.8 reference profile is for 26.12.01 RELEASE=3')
-elif version == '26.12.01' and release == '3' and action in ('source', 'rpm', 'srpm'):
-    sys.exit('Release 3 identifies the official profile. Use RELEASE=4 for the next hardened revision.')
 epoch = os.getenv('SOURCE_DATE_EPOCH') or query('git', 'show', '-s', '--format=%ct', pin)
 require(epoch.isdigit(), 'Invalid SOURCE_DATE_EPOCH')
 os.environ['SOURCE_DATE_EPOCH'] = epoch
@@ -249,7 +246,7 @@ require(re.fullmatch('[1-9][0-9]*', jobs), 'Invalid JOBS')
 if action == 'check':
     check()
     sys.exit()
-if profile == 'official' and not out.parent.exists():
+if profile == 'compat' and not out.parent.exists():
     out.parent.mkdir()
     (out.parent / '.openpbs-build').touch()
 require(not out.exists() or (out / '.openpbs-build').is_file() or not any(out.iterdir()),

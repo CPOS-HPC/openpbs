@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 import rpm
-from versioning import profile, version, check_version, upstream
+from versioning import profile, rpm_release, version, check_version, upstream
 
 work = Path(sys.argv[1])
 mode = sys.argv[2]
@@ -23,7 +23,7 @@ if info.get('profile', 'hardened') != profile:
 if info['version'] != version or info['upstream_commit'] != upstream:
     raise SystemExit('Manifest version or upstream mismatch')
 release = info['downstream_release']
-if not re.fullmatch(r'[1-9][0-9]*\.el8', release):
+if release != rpm_release+'.el8':
     raise SystemExit('Unexpected downstream release')
 roles = {'server', 'execution', 'client', 'devel'}
 debug = {'debuginfo', 'debugsource', 'server-debuginfo', 'client-debuginfo', 'execution-debuginfo'}
@@ -148,7 +148,8 @@ for filename, expected_hash in info['artifact_sha256'].items():
 sp.check_call(['sha256sum', '-c', 'checksums/SHA256SUMS'], cwd=str(work))
 evrs = [('0', '23.06.06', '0'), ('0', '26.12.01', '1.local.el8'),
         ('0', '26.12.01', '2.el8'), ('0', '26.12.01', '3.el8'),
-        ('0', '26.12.02', '1.el8')]
+        ('0', '26.12.01', '4.compat.el8'), ('0', '26.12.01', '4.hardened.el8'),
+        ('0', '26.12.01', '5.compat.el8'), ('0', '26.12.02', '1.compat.el8')]
 for a, b in zip(evrs, evrs[1:]):
     require(rpm.labelCompare(a, b) < 0, 'EVR failure')
     print('EVR OK', a, '<', b)
@@ -183,7 +184,7 @@ with (reports / 'packages.txt').open('w') as listing, (reports / 'dependencies.t
                 print(elf(p), file=deps)
             if mode == 'compare':
                 compare(role, data, p)
-if info.get('profile') == 'official':
+if info.get('profile') == 'compat':
     sp.check_call([sys.executable, str(Path(__file__).with_name('vendor.py')),
                    str(work / 'RPMS/x86_64'), version+'-'+release, str(reports / 'vendor.json')])
 if mode != 'compare':

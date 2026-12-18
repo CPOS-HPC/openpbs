@@ -3,7 +3,7 @@ set -Eeuo pipefail
 # Single-ID Rocky 8 login node fallback. Only rpmbuild and its private
 # dependency transaction run here. Never expose host /opt, /var or /etc.
 work=$PWD/artifacts
-if [[ ${PROFILE:-} == official ]]; then work+=/official; fi
+if [[ ${PROFILE:-} == official || ${PROFILE:-} == compat ]]; then work+=/compat; fi
 [[ $EUID != 0 && -f $work/.openpbs-build && ! -L artifacts && ! -L $work ]]
 tmp=$(mktemp -d /tmp/openpbs-build.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT

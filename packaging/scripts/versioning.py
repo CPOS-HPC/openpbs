@@ -9,12 +9,15 @@ root = base.parent
 values = dict(line.split('=', 1) for line in (base / 'VERSION').read_text().splitlines())
 version = values['VERSION']
 profile = os.getenv('PROFILE') or 'hardened'
-if profile not in ('hardened', 'official'):
-    raise SystemExit('Expected PROFILE=hardened or official')
-release = os.getenv('RELEASE') or ('3' if profile == 'official' else values['RELEASE'])
+if profile == 'official':  # Legacy command-line alias
+    profile = 'compat'
+if profile not in ('hardened', 'compat'):
+    raise SystemExit('Expected PROFILE=hardened or compat')
+release = os.getenv('RELEASE') or values['RELEASE']
+rpm_release = release+'.'+profile
 upstream = (base / 'UPSTREAM').read_text().strip()
 template = (base / 'rpm/openpbs.spec').read_text()
-release_pattern = r'(?m)^%define pbs_release [1-9][0-9]*%\{\?dist\}$'
+release_pattern = r'(?m)^%define pbs_release [1-9][0-9]*\.hardened%\{\?dist\}$'
 
 
 def check_version():
@@ -29,9 +32,9 @@ def check_version():
     for name in ['openpbs.spec', 'openpbs.spec.in', 'packaging/rpm/openpbs.spec']:
         lines = (root / name).read_text().splitlines()
         target = '@PBS_VERSION@' if name.endswith('.in') else version
-        for macro, expected in [('pbs_version', target), ('pbs_release', values['RELEASE']+'%{?dist}')]:
+        for macro, expected in [('pbs_version', target), ('pbs_release', values['RELEASE']+'.hardened%{?dist}')]:
             prefix = '%define '+macro+' '
             if [line for line in lines if line.startswith(prefix)] != [prefix+expected]:
                 raise SystemExit(name+' mismatched '+macro)
     subprocess.check_call(['git', 'merge-base', '--is-ancestor', upstream, 'HEAD'], cwd=str(root))
-    print('OpenPBS '+version+'-'+release+'.el8', flush=True)
+    print('OpenPBS '+version+'-'+rpm_release+'.el8', flush=True)

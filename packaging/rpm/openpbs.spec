@@ -48,7 +48,7 @@
 %endif
 
 %if !%{defined pbs_release}
-%define pbs_release 2%{?dist}
+%define pbs_release 4.hardened%{?dist}
 %endif
 
 %if !%{defined pbs_prefix}
