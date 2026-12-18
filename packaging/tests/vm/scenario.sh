@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 [[ $(systemd-detect-virt --vm) == qemu && $(ls /sys/class/net) == lo && -f /run/openpbs-disposable-vm ]]
 [[ $(hostname -s) == pbs-lab && -f /lab/history.sql ]]
+source /lab/history-count.sh
 export PATH=/opt/pbs/bin:/opt/pbs/sbin:/usr/sbin:/usr/bin
 cd /root
 trap 'echo "FAIL $* line $LINENO"; journalctl -u pbs -n 12 --no-pager; exit 1' ERR
@@ -93,8 +94,8 @@ case "$1" in
         ;;
     population)
         qselect -x -s F > /root/finished
-        awk -F. '$1 ~ /^1[0-9]{6}$/ {if ($1<1000001 || $1>1220001 || seen[$1]++) bad++; n++} END {print "SYNTHETIC",n,"invalid",bad+0; exit(n!=220001 || bad!=0)}' /root/finished
-        for n in 1000001 1000365 1220001; do
+        awk -F. -v expected="$history_count" -v last="$history_last" '$1 ~ /^1[0-9]{6}$/ {if ($1<1000001 || $1>last || seen[$1]++) bad++; n++} END {print "SYNTHETIC",n,"invalid",bad+0; exit(n!=expected || bad!=0)}' /root/finished
+        for n in 1000001 1000365 "$history_last"; do
             state "$n" F
             grep -E 'Job_Name|Exit_status|obittime' /tmp/check
         done

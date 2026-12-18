@@ -85,6 +85,7 @@
 #include "grunt.h"
 #include "libutil.h"
 #include "pbs_db.h"
+#include "recovery_metrics.h"
 #include "batch_request.h"
 #include "hook_func.h"
 #include "sched_cmds.h"
@@ -448,6 +449,16 @@ get_addr_of_nodebyname(char *name, unsigned int *port)
 		return (0);
 	/* address and port from mom_svrinfo */
 	*port = np->nd_moms[0]->mi_port;
+	if (job_recovery.active) {
+		recovery_ns start = recovery_now();
+		pbs_net_t addr = get_hostaddr(np->nd_moms[0]->mi_host);
+
+		job_recovery.resolve += recovery_now() - start;
+		job_recovery.resolves++;
+		if (addr == 0)
+			job_recovery.resolve_failures++;
+		return addr;
+	}
 	return (get_hostaddr(np->nd_moms[0]->mi_host));
 }
 

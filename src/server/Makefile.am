@@ -93,6 +93,7 @@ pbs_server_bin_SOURCES = \
 	node_manager.c \
 	node_recov_db.c \
 	pbs_db_func.c \
+	recovery_metrics.h \
 	pbsd_init.c \
 	pbsd_main.c \
 	process_request.c \

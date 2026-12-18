@@ -64,6 +64,7 @@
 #include <memory.h>
 #include "libutil.h"
 #include "pbs_db.h"
+#include "recovery_metrics.h"
 
 #define MAX_SAVE_TRIES 3
 
@@ -563,9 +564,13 @@ recov_job_cb(pbs_db_obj_info_t *dbobj, int *refreshed)
 	job *pj = NULL;
 	pbs_db_job_info_t *dbjob = dbobj->pbs_db_un.pbs_db_job;
 	static int numjobs = 0;
+	recovery_ns before = recovery_now();
 
 	*refreshed = 0;
-	if ((pj = job_recov_db_spl(dbjob, NULL)) == NULL) {
+	pj = job_recov_db_spl(dbjob, NULL);
+	job_recovery.reconstruct += recovery_now() - before;
+	if (pj == NULL) {
+		job_recovery.decode_failures++;
 		if ((server_init_type == RECOV_COLD) || (server_init_type == RECOV_CREATE)) {
 			/* remove the loaded job from db */
 			if (pbs_db_delete_obj(svr_db_conn, dbobj) != 0)
@@ -574,7 +579,8 @@ recov_job_cb(pbs_db_obj_info_t *dbobj, int *refreshed)
 		goto err;
 	}
 
-	pbsd_init_job(pj, server_init_type);
+	if (pbsd_init_job(pj, server_init_type) != 0)
+		job_recovery.init_failures++;
 	*refreshed = 1;
 
 	if ((++numjobs % 20) == 0) {
@@ -587,6 +593,12 @@ err:
 	free_db_attr_list(&dbjob->db_attr_list);
 	if (pj == NULL)
 		log_errf(PBSE_SYSTEM, __func__, "Failed to recover job %s", dbjob->ji_jobid);
+	/* Log at powers of two starting at 1024, even on a partial recovery. */
+	job_recovery.rows++;
+	if (job_recovery.rows >= 1024 && (job_recovery.rows & (job_recovery.rows - 1)) == 0)
+		log_eventf(PBSEVENT_DEBUG, PBS_EVENTCLASS_SERVER, LOG_DEBUG, msg_daemonname,
+			   "job_recovery progress=%lu", job_recovery.rows);
+	job_recovery.callbacks += recovery_now() - before;
 	return pj;
 }
 

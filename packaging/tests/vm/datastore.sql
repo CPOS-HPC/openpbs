@@ -1,4 +1,4 @@
--- Release-lab compatibility check for the 23.06.06 / 26.12.01 matrix.
+-- Release-lab compatibility check for the 23.06.06 / 26.12.x matrix.
 -- Run through psql -X with ON_ERROR_STOP before an RPM transaction.
 BEGIN READ ONLY;
 SET LOCAL search_path = pg_catalog;
