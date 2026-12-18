@@ -114,3 +114,12 @@ After a failed offline assertion, keep dispatch disabled. Record the node
 state, inspect history separately and reconcile the offline inventory
 before any deliberate test dispatch. Never equate service activation with
 completion of recovery. The runner checks the PBS API as well.
+
+The retained `updated` checkpoint includes the version 26.12.01 write.
+Launch a separate child of it to test `down` or `start`. To verify an
+independent logical backup, launch another child and send only
+`bash /lab/db.sh logical` while PBS is stopped. This restores a custom
+archive into a new labrestore database and compares SHA-256 of the entire
+ordered pbs.job COPY stream. Run this once per disposable child. The
+helper refuses to overwrite an existing restore. Keep the archive and
+guest disks private. Power off the guest after the verification.
