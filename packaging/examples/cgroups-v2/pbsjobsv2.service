@@ -1,0 +1,14 @@
+[Unit]
+Description=Delegated cgroup v2 subtree for OpenPBS CPU jobs
+Before=pbs.service
+
+[Service]
+Type=notify
+NotifyAccess=all
+Delegate=yes
+CPUAccounting=yes
+MemoryAccounting=yes
+ExecStart=/bin/bash -ec 'cd /sys/fs/cgroup/system.slice/pbsjobsv2.service; \
+    mkdir -p manager; echo 0 >manager/cgroup.procs; \
+    echo "+cpu +memory +cpuset" >cgroup.subtree_control; \
+    /usr/bin/systemd-notify --ready; exec /bin/sleep infinity'

@@ -1,0 +1,8 @@
+type=site
+enabled=false
+debug=false
+user=pbsadmin
+event=exechost_startup,execjob_begin,execjob_launch,execjob_attach,execjob_epilogue,execjob_end,execjob_abort,execjob_resize
+fail_action=offline_vnodes
+order=101
+alarm=30
