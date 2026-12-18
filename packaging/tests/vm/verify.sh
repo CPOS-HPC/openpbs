@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 [[ $(systemd-detect-virt --vm) == qemu && $(ls /sys/class/net) == lo && -f /run/openpbs-disposable-vm ]]
 [[ $(hostname -s) == pbs-lab && -f /root/seed.id ]]
+source /lab/history-count.sh
 export PATH=/opt/pbs/bin:/opt/pbs/sbin:/usr/sbin:/usr/bin
 cd /root
 date -u
@@ -15,7 +16,7 @@ qstat -Bf | grep -E 'pbs_version|job_history|scheduling|state_count'
 qstat -tf "$(cat array.id)" | grep -E 'Job Id:|job_state ='
 qstat -f "$(cat dep.id)" | grep -F "depend = afterok:$(cat held.id)"
 pbsnodes -av | grep -E 'pbs_version|state ='
-for n in 1000001 1000365 1220001; do
+for n in 1000001 1000365 "$history_last"; do
     qstat -xf "$n" > /tmp/history
     grep -F "Job_Name = hist$((n-1000000))" /tmp/history
     grep 'Exit_status = 0' /tmp/history

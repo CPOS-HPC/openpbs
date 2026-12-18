@@ -132,3 +132,96 @@ archive into a new labrestore database and compares SHA-256 of the entire
 ordered pbs.job COPY stream. Run this once per disposable child. The
 helper refuses to overwrite an existing restore. Keep the archive and
 guest disks private. Power off the guest after the verification.
+
+## Measuring large-history cold starts
+
+Select 250,001 completed synthetic jobs by placing the single line
+`250001` in `media/history.count` before creating the lab ISO. Omitting
+the file preserves the 220,001-job rehearsal. Use a clean checkout for
+`media.sh` so it copies the PTL libraries from the same commit. Check
+that the seed contains 365 distinct history timestamps. The SQL helper
+checks the complete sorted ID list against a known digest. The digest is
+a fixture check only. Use SHA-256 for artifact and snapshot integrity.
+
+1. Complete the upgrade guest preparation through `db.sh seed` in the
+   table above. Power off, hash and preserve the disk. Create independent
+   overlays for the vendor RPMs, the pinned integration build and the
+   instrumented candidate. Keep the QEMU model, CPU count, RAM, logging,
+   /etc/hosts, DNS settings and PostgreSQL version identical.
+2. Start the vendor branch once. On each candidate branch use `up`
+   instead. This excludes RPM work and temporary habitat starts from the
+   measurements. On each branch stop PBS, disable automatic startup,
+   run `bash /lab/db.sh inspect`, power off, hash and protect this parent.
+3. Launch at least three independent children per parent. In every
+   guest run the following commands in order. Check each return code.
+   Use separate physical CPUs for concurrent guests and record contention.
+   A fresh guest has a cold page cache. The host cache can remain warm.
+
+```sh
+python3 -B /lab/recovery.py
+python3 -B /lab/ptl_history.py
+bash /lab/scenario.sh population
+bash /lab/verify.sh baseline
+bash /lab/scenario.sh stop
+```
+
+Report the median and range of each BENCHMARK metric with the installed
+NEVRA. The monotonic clock starts before the asynchronous service request.
+Process visibility is polled at 250 ms. The first successful job-owner
+`qstat -Bf` includes authentication, retry delay (2 s) and a bounded
+command timeout (5 s). MoM readiness is the first subsequent observation
+of a new registration log and a matching usable or administratively
+offline node, checked once per second. Report a lost offline bit as a
+separate release failure. Keep dispatch disabled. Guest boot, population
+checks, PTL assertions and shutdown are outside the timings.
+
+The instrumented server reports microseconds for the synchronous job
+search. Database time is wall time outside callbacks, including fetch,
+row conversion and cleanup. Reconstruction and enqueue are subsets of
+callback time. Resolver time covers calls through get_addr_of_nodebyname
+during that search and may overlap other phases. Do not sum overlapping
+metrics. Clock failure invalidates the timing. Uninstrumented RPMs have
+no internal timings. Report those as unavailable.
+
+## PTL and controller restore with a live execution host
+
+Use a new pair from the clean parent. All operations below are confined to
+the two guests. The controller and MoM must have different disks. Run
+`bash /lab/mixed.sh controller old` on the controller and
+`bash /lab/mixed.sh old` on the peer. Wait for the node to become free.
+Run the following on the controller, checking status after every command.
+
+```sh
+bash /lab/live-jobs.sh seed
+python3 -B /lab/ptl_restart.py record 23.06.06
+systemctl restart pbs
+python3 -B /lab/ptl_restart.py verify 23.06.06
+bash /lab/restore-controller.sh upgrade
+python3 -B /lab/ptl_restart.py verify 23.06.06
+systemctl restart pbs
+python3 -B /lab/ptl_restart.py verify 23.06.06
+echo hostname | runuser -u labjob -- bash -c 'cd "$HOME"; exec /opt/pbs/bin/qsub -q lab -h -N onlynew' >/root/candidate.id
+qstat -f "$(cat /root/candidate.id)" | grep 'Job_Name = onlynew'
+bash /lab/restore-controller.sh restore
+python3 -B /lab/ptl_restart.py verify 23.06.06
+if qstat -xf "$(cat /root/candidate.id)" >/tmp/candidate 2>&1; then exit 1; fi
+grep -i 'Unknown Job Id' /tmp/candidate
+bash /lab/live-jobs.sh finish
+```
+
+Confirm the same MoM and job process on the peer throughout the sequence.
+PTL checks stable job identity, queue and execution fields across restarts
+and compares native client text and JSON as the owner. The running job
+must retain its session and attempt count. The short finished job can
+lack a session ID. The controlled restore stops PBS, checks datastore
+compatibility, reinstalls the vendor RPMs, sets the candidate trees
+aside, then restores and compares the original configuration, install
+tree, spool and PostgreSQL data together. Keep the backup local and
+private. Discarding post-checkpoint writes is safe only in this dedicated
+rehearsal. Never restore a live production cluster with these scripts.
+
+For an all-candidate restart, start a second pair with
+`mixed.sh controller new`, install and upgrade the peer with `mixed.sh old`
+and `mixed.sh new`, then run seed, record, restart, verify and finish with
+the installed MoM version. Run `mixed.sh submit`, `client.sh old` and
+`client.sh new` on that peer only after the running-job test completes.

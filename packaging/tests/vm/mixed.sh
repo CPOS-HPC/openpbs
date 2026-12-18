@@ -10,7 +10,9 @@ export PATH=/opt/pbs/bin:/opt/pbs/sbin:/usr/sbin:/usr/bin
 case "$1" in
     controller)
         [[ $(hostname -s) == pbs-lab && ! -e /etc/pbs.conf ]]
-        rpm_checked -iv /lab/new/openpbs-{server,devel}-26*.rpm
+        version=${2:-new}
+        [[ $version == old || $version == new ]]
+        rpm_checked -iv /lab/"$version"/openpbs-{server,devel}-[0-9]*.rpm
         sed -i -e 's/^PBS_SERVER=.*/PBS_SERVER=pbs-lab/' -e 's/^PBS_START_MOM=.*/PBS_START_MOM=0/' /etc/pbs.conf
         systemctl daemon-reload
         systemctl start pbs
@@ -19,6 +21,7 @@ case "$1" in
         [[ $(id -u labjob) == 1000 ]]
         qmgr -c "set server flatuid=True"
         qmgr -c 'set server job_history_enable=True'
+        qmgr -c "set server job_history_duration=8760:00:00"
         qmgr -c 'create queue lab queue_type=Execution,enabled=True,started=True'
         qmgr -c 'create node pbs-peer'
         qmgr -c 'set server scheduling=True'
