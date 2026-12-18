@@ -133,6 +133,7 @@ case "$1" in
         ;;
     up|down)
         [[ ! -f /var/spool/pbs/datastore/postmaster.pid ]]
+        bash /lab/db.sh preflight
         if [[ $1 == up ]]; then args=(-Uv "${new[@]}"); else args=(-Uv --oldpackage "${old[@]}"); fi
         rpm --test "${args[@]}"
         rpm "${args[@]}" 2>&1 | tee /tmp/lab-transaction

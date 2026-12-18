@@ -4,7 +4,7 @@ umask 077
 [[ ! -e lab.iso && ! -e seed.iso ]]
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p seed media
-cp "$here"/{provision.sh,boot.sh,db.sh,history.sql,scenario.sh,mixed.sh,client.sh,verify.sh} media/
+cp "$here"/{provision.sh,boot.sh,db.sh,datastore.sql,history.sql,scenario.sh,mixed.sh,client.sh,verify.sh} media/
 cat >seed/meta-data <<'DATA'
 instance-id: openpbs-offline
 local-hostname: pbs-lab

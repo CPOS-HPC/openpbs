@@ -70,6 +70,15 @@ can occur with a successful RPM return code.
 | rolled | From the powered-off updated disk, run `down`, `check`, `population`, `bash /lab/verify.sh read`, `run` and `stop`. |
 | recovered | From the powered-off updated disk, run `start`, `check`, `population`, `bash /lab/verify.sh read`, `run` and `stop`. |
 
+The `up` and `down` actions first run `bash /lab/db.sh preflight` with
+PBS stopped. The preflight rejects an incompatible data directory before
+starting PostgreSQL, then checks the running engine, hstore and exactly one
+schema version row in a read-only transaction. This release lab qualifies
+PostgreSQL 10.23 and PBS schema 1.5.0 only. Other combinations require
+their own rehearsal before expanding the matrix. The preflight exits
+before the RPM transaction on failure. It also runs before seeding and
+on both sides of logical restore. Regenerate lab media after changes.
+
 After each stop, use `bash /lab/db.sh inspect` for an independent SQL
 inventory on guests with synthetic history. The helper assigns the PostgreSQL
 data label in this lab, starts PostgreSQL with a private Unix socket and
