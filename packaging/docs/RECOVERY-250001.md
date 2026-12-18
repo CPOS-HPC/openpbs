@@ -1,10 +1,10 @@
 # Cold recovery with 250,001 synthetic history jobs
 
 All nine isolated starts passed authenticated client, PTL, MoM registration,
-population and sampled history checks. **The vendor cold start lost the
-administrative offline state on all three trials.** Keep scheduling disabled
-until an operator reconciles node restrictions. Neither downstream build
-lost that bit. No recovery optimization was applied.
+population and sampled history checks. **The vendor preparation start lost
+the administrative offline state. All three children then reported free.**
+Keep scheduling disabled until an operator reconciles node restrictions.
+Neither downstream build lost that bit. No recovery optimization was applied.
 
 ## Readiness
 
@@ -69,6 +69,10 @@ multiple MoMs. No cache, parallel recovery or database change is present.
   ordered ID digest passed. Each branch had one preparation start or
   upgrade, then a stop and an independent SQL inventory before creating
   three fresh child disks. Temporary habitat starts were excluded.
+  SQL showed nd_state = 1 in the seed, 1024 in the prepared vendor parent
+  and 1025 in both downstream parents. The three vendor trials share a
+  parent that already lacked the offline bit. They are independent timing
+  measurements but do not establish three independent losses of that bit.
 - All scored runs used the corrected observer. The job owner ran
   `qstat -Bf`. The operator checked the current MoM version, state and
   a new node-up event. Early probes that attempted to read the privileged
