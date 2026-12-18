@@ -1,7 +1,7 @@
 # Integrating upstream
 
-Preserve origin. At this integration both remotes resolved to the official
-URL, so verify the intended fork separately before any future publication.
+Verify that origin identifies the downstream fork and upstream identifies
+the official OpenPBS repository before fetching or publishing.
 Record a clean downstream commit, archive prior RPMs and verify their hashes.
 Inspect existing branch tips and divergence before creating a new branch.
 
@@ -40,3 +40,27 @@ Merge c8786cd691e5a06d65f9aa4d4d70fffd87a28939 has that first parent and
 cd7ab5edaf03dcac2f1cb9e2f42d75eb117d468a as second parent. No conflicts
 occurred. The merge tree differed from upstream only in .gitignore and
 the original packaging directory. Later commits added version defaults and the Python fallback.
+
+## Reviewing individual stability and security fixes
+
+For each proposed fix record the upstream issue or advisory, full commit
+ID, affected release range, prerequisite commits and a reviewer. For an
+embargoed issue keep details in the private security process until public
+disclosure. Confirm applicability against the exact downstream source
+and inventory local changes in the affected call path. Check for an
+equivalent patch already present before applying anything.
+
+Reproduce the failure on an isolated synthetic fixture. On a dedicated
+branch from the intended base use `git cherry-pick -x <reviewed-sha>` for
+a directly applicable commit. For a manual backport retain the original
+author and SHA and describe each adaptation. Review the resulting diff
+for changes to protocol, schema, privileges, hooks, restart behavior and
+client-visible output. Keep any unrelated refactoring separate.
+
+Require a regression that fails before and passes after the change.
+Rebuild both profiles from clean sources, verify SRPM rebuilds and
+checksums, repeat the affected PTL and mixed-version matrix, and rehearse
+cold restoration including running jobs. Link evidence and residual risks
+in the PR. Update the delta ledger, changelog and version according to the
+version policy. Record the rollback SHA and preserve the last verified
+artifacts. Retire the backport when the upstream fix is integrated.

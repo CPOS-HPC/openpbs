@@ -1,4 +1,10 @@
-# Release gates for OpenPBS 26.12.01
+# Release gates for OpenPBS 26.12
+
+## 26.12.02-1 development gates
+
+- [x] Verify the [hardened development matrix](VM-RESULTS-26.12.02-1.md) with stock and upgraded MoMs, a live job and complete controller restore.
+- [ ] Confirm repeated cold-start results, administrative offline state and the exact release RPM hashes before promotion.
+- [ ] Repeat live-job qualification on the compat artifacts selected for release.
 
 ## Release 4 validation
 
@@ -57,7 +63,7 @@
 
 ## Remaining gates
 
-- [ ] Clean multi-ID Mock or container build.
+- [x] Clean Rocky 8 container builds of both 26.12.01-4 profiles. See the [CI and controller evidence](VM-RESULTS-26.12.02-1.md).
 - [ ] Repeat the vendor RPM rehearsal with production-like topology.
   Qualify recovery time on representative hardware with realistic histories.
 - [ ] FreeIPA, SSSD, GSS requirements, site hooks, cgroups, GPUs and MPI.
