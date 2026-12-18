@@ -44,11 +44,11 @@
 %endif
 
 %if !%{defined pbs_version}
-%define pbs_version 23.06.06
+%define pbs_version 26.12.01
 %endif
 
 %if !%{defined pbs_release}
-%define pbs_release 0
+%define pbs_release 1.hpcf3%{?dist}
 %endif
 
 %if !%{defined pbs_prefix}
