@@ -1,9 +1,9 @@
-# Opt-in cgroups v2 for CPU jobs
+# Opt-in cgroups v2 for CPU and NVIDIA jobs
 
 26.12.04 adds a separate site hook, `pbs_cgroups_v2`. Both cgroups hooks ship
 disabled. Leave an existing v1 deployment on `pbs_cgroups`. The RPM does
 not switch the kernel hierarchy, install a delegation service or turn on
-either hook. Use the v2 preview only in a dedicated, disposable CPU lab.
+either hook. Use the v2 preview only in a dedicated, disposable lab.
 The server distributes an enabled hook to its MoMs, so one incompatible
 host in that server's pool can cause job or node failures.
 
@@ -25,11 +25,53 @@ intervening. There is no background reconciliation. Setup and launch
 errors request a system hold and rerun, then reject the event. Check
 the MoM log and vnode state before releasing any hold.
 
-Resize and multi-vnode jobs are unsupported. Use no GPUs or other
-accelerators in this pool. The hook rejects positive ngpus or nmics in
-the allocation and checks common device paths. These checks provide no
-device isolation. Device filtering, physical GPU tests, NUMA placement,
-multi-host execution and recovery of stale groups remain open.
+Resize, multi-vnode jobs, MICs, MIG and fractional GPUs are unsupported.
+For CPU-only labs, keep the GPU configuration absent. The hook rejects
+common accelerator device paths and positive ngpus requests in that mode.
+
+## Optional NVIDIA support in 26.12.05
+
+This is a development preview for a dedicated, single-node x86_64 lab.
+The default remains off. On a drained execution host with the NVIDIA
+driver and UVM loaded, record the physical UUIDs from
+`/usr/bin/nvidia-smi --query-gpu=uuid --format=csv,noheader`. Create
+`/etc/pbs-cgroups-v2-gpus.json` as a root-owned regular file with mode
+0600. List every physical GPU once. The following UUIDs are examples.
+
+```json
+{"uuids":["GPU-00000000-0000-0000-0000-000000000001","GPU-00000000-0000-0000-0000-000000000002"]}
+```
+
+Configure ngpus as a consumable host resource in the lab scheduler and
+advertise the matching count on the natural vnode. Use an explicit
+`select=1:ncpus=1:mem=1gb:ngpus=1` request. The hook reads the count from
+exec_vnode. It does not edit inventory, scheduler or server configuration.
+Require the NVIDIA XML inventory, GPU minors, nvidiactl and nvidia-uvm
+to agree with the live device nodes. Drain before changing the driver,
+device configuration or mode. A missing or altered grant blocks launch.
+
+With GPU mode enabled even a job requesting zero GPUs receives a
+[device BPF program](https://docs.kernel.org/admin-guide/cgroup-v2.html#device-controller).
+The MoM needs the kernel cgroup BPF feature and permission to load,
+attach and query programs. Each leaf permits standard null, zero, full,
+random, urandom, tty and PTY devices plus the assigned GPU minors and,
+for positive requests, nvidiactl and nvidia-uvm. All other device opens
+and mknod requests are denied. Expect unrelated accelerators, RDMA, DRM
+and custom devices to be unavailable. CPU-only mode does not add a filter.
+
+The hook serializes assignment on the service directory lock, stores
+root-private records in /run/pbsjobsv2-grants and checks the inventory,
+cgroup inode and attached program ID before moving a task. Launch exports
+the assigned physical UUIDs as CUDA_VISIBLE_DEVICES. Removing the empty
+leaf releases the filter and its record. A busy leaf keeps its grant.
+Do not remove a live record or relax permissions to work around a hold.
+A cgroup device filter governs new opens. Previously opened descriptors,
+device sharing over IPC and privileged users require separate controls.
+
+Read the [v1 physical results](../tests/gpu/L40-RESULTS.md) and
+[isolated v2 tests](../tests/vm/v2/README.md) before use. Real NVIDIA
+CUDA operation under the new v2 policy still requires a dedicated
+unified-hierarchy test system.
 
 ## Start a drained lab
 
@@ -64,9 +106,11 @@ systemctl start pbs
 ```
 
 3. On the server, inspect `qmgr -c 'list hook pbs_cgroups_v2'`. On a
-   fresh 26.12.04 install the disabled site hook already exists. If an
+   fresh 26.12.04 or newer install the disabled site hook already exists. If an
    upgraded lab lacks the hook, create it using the following commands.
    Review existing customizations before importing any replacement.
+   A 26.12.04 PY file has no GPU support. For a drained upgrade import the
+   new PY while disabled, even if the existing site hook already exists.
 
 ```bash
 qmgr -c 'create hook pbs_cgroups_v2 enabled=false'

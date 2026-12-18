@@ -147,3 +147,53 @@ shutdown and startup. The MoM PID, session, attempt 1, assigned CPU and
 limits stayed the same. Deletion removed its leaf. This exercised server
 restart only. MoM restart, VM reboot with live jobs, real device access
 and physical GPU isolation remain unqualified. The VM runs used hardened.
+
+## NVIDIA policy regression with two virtual character devices
+
+The 26.12.05 development hook was imported into a fresh 26.12.04-1.hardened.el8
+server and MoM in a Rocky 8.10 unified guest with SELinux enforcing. There
+was no GPU passthrough or external network. The physical L40 test used
+[the official v1 execution package](../../gpu/L40-RESULTS.md) separately.
+
+To reproduce, add two `-serial null` backends after the existing serial
+ports in a disposable VM launch, yielding ttyS2 and ttyS3. Use the startup
+procedure above, wait for the node to be free before starting the first
+test job, and keep the original v1 hook disabled. In the guest put the
+development PY at /root/new.PY and copy jobs.py and devices.py to /root.
+With the lab drained and its scheduler running, configure only this guest.
+
+```bash
+cd /root
+qmgr -c 'create resource ngpus type=long,flag=nh'
+sed -i '/^resources:/s/"[[:space:]]*$/,ngpus"/' /var/spool/pbs/sched_priv/sched_config
+qmgr -c 'set node pbs-lab resources_available.ngpus=2'
+kill -HUP "$(pgrep -xo pbs_sched)"
+qmgr -c 'import hook pbs_cgroups_v2 application/x-python default /root/new.PY'
+qmgr -c 'set hook pbs_cgroups_v2 enabled=true'
+python3 -B devices.py
+```
+
+The fixture replaces only GPU discovery in a temporary guest copy. It
+provides two synthetic UUIDs and two actual serial device numbers. First
+the lab user must be able to open both devices outside the job. Inside
+jobs the hook loads actual BPF programs and the kernel checks new opens.
+The fixture restores the source hook after cleanup. Discard the VM after
+testing because its scheduler configuration and serial permissions have
+changed. No fixture is installed in the RPM.
+
+| Guest check | Observed |
+|---|---|
+| Positive GPU request before opt-in | System hold |
+| No device grant | Both opens denied with EPERM |
+| Two grants | Both opens succeeded and both UUIDs reached the job |
+| Two concurrent jobs | Each opened only its own serial device |
+| Rerun | New PID and program ID, same grant, neighbor unchanged |
+| Deletion | Empty leaf and grant directories |
+
+Two issues found in the initial run were fixed and retested. The 4.18
+kernel rejected a nonzero expected_attach_type at load time. The hook
+specifies the device type on attach. The MoM also needed escaped commas
+to preserve multiple UUIDs in a single environment value. A basic guest
+job queued before the node was ready and finished after a fresh scheduling
+cycle. These results do not establish NVIDIA driver or CUDA operation
+under cgroups v2.

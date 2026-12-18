@@ -1,5 +1,11 @@
 # Release history
 
+## 26.12.05-1 (development)
+
+* Add optional whole NVIDIA GPU grants to the disabled v2 site hook.
+* Verify the kernel device filter before admitting a job process.
+* Keep the original cgroups v1 hook and CPU-only defaults.
+
 ## 26.12.04-1 (development)
 
 * Ship a disabled, separate cgroup v2 site hook for CPU-only natural vnodes.
