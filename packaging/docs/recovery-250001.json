@@ -1,0 +1,113 @@
+{
+  "stock": [
+    {
+      "mom_s": 473.94,
+      "node_state": "free",
+      "process_s": 2.904,
+      "qstat_s": 468.225,
+      "rpm": "openpbs-server-23.06.06-0.x86_64"
+    },
+    {
+      "mom_s": 437.923,
+      "node_state": "free",
+      "process_s": 2.286,
+      "qstat_s": 430.908,
+      "rpm": "openpbs-server-23.06.06-0.x86_64"
+    },
+    {
+      "mom_s": 433.238,
+      "node_state": "free",
+      "process_s": 2.688,
+      "qstat_s": 427.403,
+      "rpm": "openpbs-server-23.06.06-0.x86_64"
+    }
+  ],
+  "current": [
+    {
+      "mom_s": 448.412,
+      "node_state": "offline",
+      "process_s": 2.664,
+      "qstat_s": 442.335,
+      "rpm": "openpbs-server-26.12.01-4.hardened.el8.x86_64"
+    },
+    {
+      "mom_s": 448.968,
+      "node_state": "offline",
+      "process_s": 2.137,
+      "qstat_s": 443.181,
+      "rpm": "openpbs-server-26.12.01-4.hardened.el8.x86_64"
+    },
+    {
+      "mom_s": 452.16,
+      "node_state": "offline",
+      "process_s": 2.15,
+      "qstat_s": 445.862,
+      "rpm": "openpbs-server-26.12.01-4.hardened.el8.x86_64"
+    }
+  ],
+  "upgraded": [
+    {
+      "job_recovery": {
+        "callbacks_us": 356529478,
+        "db_us": 79012101,
+        "decode_failures": 0,
+        "enqueue_us": 66775218,
+        "init_failures": 0,
+        "reconstruct_us": 120397096,
+        "resolver_calls": 250002,
+        "resolver_failures": 0,
+        "resolver_us": 115445352,
+        "result": 250007,
+        "rows": 250007,
+        "total_us": 435541580
+      },
+      "mom_s": 454.913,
+      "node_state": "offline",
+      "process_s": 2.86,
+      "qstat_s": 448.907,
+      "rpm": "openpbs-server-26.12.02-1.hardened.el8.x86_64"
+    },
+    {
+      "job_recovery": {
+        "callbacks_us": 374515446,
+        "db_us": 78985128,
+        "decode_failures": 0,
+        "enqueue_us": 69495963,
+        "init_failures": 0,
+        "reconstruct_us": 133622188,
+        "resolver_calls": 250002,
+        "resolver_failures": 0,
+        "resolver_us": 115707610,
+        "result": 250007,
+        "rows": 250007,
+        "total_us": 453500574
+      },
+      "mom_s": 472.614,
+      "node_state": "offline",
+      "process_s": 2.559,
+      "qstat_s": 466.932,
+      "rpm": "openpbs-server-26.12.02-1.hardened.el8.x86_64"
+    },
+    {
+      "job_recovery": {
+        "callbacks_us": 368522575,
+        "db_us": 78697093,
+        "decode_failures": 0,
+        "enqueue_us": 70791731,
+        "init_failures": 0,
+        "reconstruct_us": 126731005,
+        "resolver_calls": 250002,
+        "resolver_failures": 0,
+        "resolver_us": 114963081,
+        "result": 250007,
+        "rows": 250007,
+        "total_us": 447219668
+      },
+      "mom_s": 467.39,
+      "node_state": "offline",
+      "process_s": 2.227,
+      "qstat_s": 460.064,
+      "rpm": "openpbs-server-26.12.02-1.hardened.el8.x86_64"
+    }
+  ]
+}
