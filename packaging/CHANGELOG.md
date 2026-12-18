@@ -1,5 +1,10 @@
 # Release history
 
+## 26.12.03-1 (development)
+
+* Remove the cgroups debug message that printed the entire job environment.
+* Preserve device selection, visibility and configured limits.
+
 ## 26.12.02-1 (development)
 
 * Measure startup job recovery phases and aggregate resolver calls.

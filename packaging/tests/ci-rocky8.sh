@@ -18,6 +18,7 @@ builder() {
         localhost/openpbs-builder:8.10 "$@"
 }
 builder env PYTHONPATH=test/fw python3 -B packaging/tests/gpu/test_policy.py
+builder python3 -B packaging/tests/gpu/test_hook.py
 builder make -C packaging check all JOBS=2
 mkdir -p "$out/manifests"
 for image in builder test; do
