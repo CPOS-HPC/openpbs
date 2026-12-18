@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -eu
+name=${1:?guest name}
+shift
+[[ $name =~ ^[a-z]+$ && -p $name.in && -f $name.log ]]
+grep -q '^LAB_READY' "$name.log"
+[[ $# == 1 && $1 != *$'\n'* ]]
+timeout 5 bash -c 'printf "%s\n" "$2" > "$1.in"' _ "$name" "$1"
