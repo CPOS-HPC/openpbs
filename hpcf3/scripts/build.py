@@ -14,12 +14,8 @@ import tempfile
 root = Path.cwd()
 base = root / 'hpcf3'
 out = root / 'artifacts'
-pin = 'be361a18ef37652bece0811ec709f0fe4fc52710'
-version = (base / 'VERSION').read_text().strip()
-template = (base / 'packaging/rpm/openpbs.spec').read_text()
-release_pattern = r'(?m)^%define pbs_release 0\.hpcf3\.([1-9][0-9]*)%\{\?dist\}$'
-default_release, = re.findall(release_pattern, template)
-release = os.getenv('RELEASE') or default_release
+from versioning import check_version, version, release, template, release_pattern, upstream
+pin = sp.check_output(['git', 'rev-parse', 'HEAD'], universal_newlines=True).strip()
 slim = os.getenv('SLIM') or '0'
 spec = out / 'SPECS/openpbs.spec'
 sources = out / 'SOURCES'
@@ -59,8 +55,9 @@ def digest(path):
 
 def check():
     require(re.fullmatch(r'/[A-Za-z0-9_./+-]+', str(root)), 'Unsafe rpmbuild path')
-    require(version == '23.06.06' and query('git', 'rev-parse', 'v'+version+'^{}') == pin,
-            'Unexpected upstream version or tag')
+    check_version()
+    require(not query('git', 'status', '--porcelain', '--untracked-files=normal'),
+            'Build from a clean committed checkout')
     require('Rocky Linux release 8.10' in Path('/etc/rocky-release').read_text()
             and os.uname().machine == 'x86_64' and query('rpm', '--eval', '%dist') == '.el8',
             'Expected Rocky 8.10 x86_64 and EL8 RPM macros')
@@ -80,7 +77,7 @@ def prepare():
         directory.mkdir()
     with tempfile.TemporaryDirectory(dir=str(out)) as tmp:
         tar = Path(tmp) / 'src.tar'
-        run('git', 'archive', '--prefix=openpbs-'+version+'/', '-o', tar, pin)
+        run('git', 'archive', '--prefix=openpbs-'+version+'/', '-o', tar, pin, '.', ':(exclude)hpcf3')
         if epoch != query('git', 'show', '-s', '--format=%ct', pin):
             run('tar', '-xf', tar, '-C', tmp)
             run('tar', '--sort=name', '--mtime=@'+epoch, '--owner=0', '--group=0',
@@ -88,7 +85,7 @@ def prepare():
         with archive.open('wb') as target:
             sp.check_call(['gzip', '-nc', str(tar)], stdout=target)
         tree = Path(tmp) / ('openpbs-' + version)
-        text = re.sub(release_pattern, '%define pbs_release 0.hpcf3.'+release+'%{?dist}', template)
+        text = re.sub(release_pattern, '%define pbs_release '+release+'.hpcf3%{?dist}', template)
         names, hashes, declarations, applications = [], set(), [], []
         for line in (patchdir / 'series').read_text().splitlines():
             name = line.strip()
@@ -122,11 +119,13 @@ def build(action):
     work = out / 'rebuild' if rebuild else out
     if rebuild:
         check()
-        srpm = out / ('SRPMS/openpbs-%s-0.hpcf3.%s.el8.src.rpm' % (version, release))
+        srpm = out / ('SRPMS/openpbs-%s-%s.hpcf3.el8.src.rpm' % (version, release))
         require(srpm.is_file(), 'Build the requested SRPM first')
         prior = json.loads((out / 'manifests/build-info.json').read_text())
         require(prior['artifact_sha256'].get(str(srpm.relative_to(out))) == digest(srpm),
                 'SRPM differs from build manifest')
+        require(prior['downstream_commit'] == pin and prior['upstream_commit'] == upstream,
+                'Check out the SRPM source commit before rebuilding')
         if work.exists():
             shutil.rmtree(str(work))
         work.mkdir()
@@ -141,10 +140,10 @@ def build(action):
         if (work / sub).exists():
             shutil.rmtree(str(work / sub))
     info = dict(upstream_repository='https://github.com/openpbs/openpbs',
-                upstream_tag='v'+version, upstream_commit=pin,
+                upstream_ref='master', upstream_commit=upstream, version=version, vendor='hpcf3',
                 downstream_commit=query('git', 'rev-parse', 'HEAD'),
                 downstream_dirty=bool(query('git', 'status', '--porcelain')),
-                downstream_release='0.hpcf3.'+release+'.el8', source_date_epoch=int(epoch),
+                downstream_release=release+'.hpcf3.el8', source_date_epoch=int(epoch),
                 build_timestamp_utc=datetime.datetime.utcnow().isoformat()+'Z',
                 os_release=Path('/etc/rocky-release').read_text().strip(),
                 architecture=os.uname().machine, gcc_version=query('gcc', '--version').splitlines()[0],
@@ -163,6 +162,14 @@ def build(action):
     if action != 'srpm' and sp.call(['rpm', '-q', '--quiet', 'libtool-ltdl-devel']) != 0:
         args[0] = base / 'scripts/rocky8-local.sh'
     run(*args, *(['--rebuild', srpm] if rebuild else ['-bs' if action == 'srpm' else '-ba', spec]))
+    if action == 'rpm':
+        generated = work / 'BUILD' / ('openpbs-'+version) / 'build'
+        require('#define PBS_VERSION "'+version+'"' in (generated / 'src/include/pbs_version.h').read_text(),
+                'Generated PBS_VERSION mismatch')
+        require('PACKAGE_VERSION = '+version in (generated / 'Makefile').read_text(),
+                'Generated PACKAGE_VERSION mismatch')
+        require('%define pbs_version '+version in (generated / 'openpbs.spec').read_text(),
+                'Generated SPEC mismatch')
     files = sorted(list(work.glob('RPMS/*/*.rpm')) + list(work.glob('SRPMS/*.rpm')))
     require(files, 'No packages built')
     if not rebuild:
@@ -178,6 +185,9 @@ def build(action):
 
 
 action = sys.argv[1]
+if action in ('version', 'check-version'):
+    check_version()
+    sys.exit()
 lock = os.open(str(base), os.O_RDONLY)
 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 if action == 'clean':
