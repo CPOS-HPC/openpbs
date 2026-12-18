@@ -8,6 +8,8 @@ RUN dnf -y install cjson chkconfig postgresql-server postgresql-contrib postfix 
     rpm -q --qf '%{VERSION}\n' postgresql-server | grep -Fx 10.23 && dnf clean all
 COPY tests/installed.sh tests/hook.sh tests/database.sh /
 
+COPY tests/vm/datastore.sql /vm/datastore.sql
+
 FROM base AS builder
 COPY rpm/openpbs.spec /tmp/openpbs.spec
 RUN dnf -y --enablerepo=powertools install git make rpm-build redhat-rpm-config \
