@@ -1,0 +1,26 @@
+# OpenPBS 26.12.01
+
+This independent RPM build uses the full
+[OpenPBS master snapshot](https://github.com/openpbs/openpbs/commit/cd7ab5edaf03dcac2f1cb9e2f42d75eb117d468a)
+of 2026-04-10. Upstream attribution and licensing remain in the source tree.
+The previous packaging baseline lives on packaging/23.06. The maintenance line
+is packaging/26.12 and integration results also go to develop.
+
+On a prepared, clean Rocky 8.10 checkout run
+
+```sh
+make -C packaging version check-version check
+make -C packaging all JOBS=8
+make -C packaging rebuild JOBS=8
+```
+
+The source archive contains the committed downstream tree except packaging/.
+The SRPM includes the rendered SPEC and any extra packaging patches.
+Keep unsigned packages out of production pending the release gates.
+
+* [Rocky VM results](docs/VM-RESULTS-26.12.01.md) · [VM runner](tests/vm/README.md)
+* [Build and test](docs/BUILD.md) · [Version policy](docs/VERSIONING.md)
+* [Upstream synchronization](docs/UPSTREAM-SYNC.md) · [85-commit review](docs/UPSTREAM-DELTA-26.12.01.md)
+* [Compatibility](docs/COMPATIBILITY.md) · [Upgrade rehearsal](docs/UPGRADE-23.06.06-TO-26.12.01.md) · [Rollback](docs/ROLLBACK.md)
+* [Release checklist](docs/RELEASE-CHECKLIST.md) · [Packaging](docs/PACKAGING.md)
+* [Patch queue](docs/PATCH-MANAGEMENT.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)

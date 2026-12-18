@@ -297,7 +297,9 @@ src/lib/Libpbs/pbs.pc
 *.libs
 
 /artifacts/
-!/hpcf3/Makefile
-!/hpcf3/packaging/rpm/openpbs.spec
-/hpcf3/**/__pycache__/
+!/packaging/Makefile
+!/packaging/rpm/openpbs.spec
+/packaging/**/__pycache__/
 /artifacts-23.06.06/
+
+/artifacts-26.12.01-1/
