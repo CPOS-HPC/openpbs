@@ -26,6 +26,23 @@ def probe(*args, owner=True):
     return result.stdout if result.returncode == 0 else ''
 
 
+def recovery_summary(records, version, history_count):
+    """Only the two baseline releases predate job recovery instrumentation."""
+    if version in ('23.06.06', '26.12.01'):
+        return None
+    rows = [x.split(';job_recovery ', 1)[1] for x in records if ';job_recovery rows=' in x]
+    require(len(rows) == 1, 'Expected exactly one job recovery summary')
+    metrics = {k: int(v) for k, v in (item.split('=') for item in rows[0].split())}
+    required = {'rows', 'result', 'decode_failures', 'init_failures', 'total_us', 'db_us',
+                'callbacks_us', 'reconstruct_us', 'enqueue_us', 'resolver_calls',
+                'resolver_failures', 'resolver_us'}
+    require(required <= metrics.keys() and min(metrics.values()) >= 0
+            and metrics['rows'] == metrics['result'] >= history_count
+            and not any(metrics[k] for k in ('decode_failures', 'init_failures', 'resolver_failures')),
+            'Incomplete recovery ' + repr(metrics))
+    return metrics
+
+
 def benchmark():
     require(os.geteuid() == 0 and Path('/run/openpbs-disposable-vm').is_file()
             and socket.gethostname().split('.')[0] == 'pbs-lab'
@@ -85,13 +102,11 @@ def benchmark():
         raise SystemExit('PBS readiness timeout ' + repr(results))
     require(sum(';Server pid = ' in x and ' ready' in x for x in records) == 1,
             'Expected exactly one server start, complete the upgrade before measuring')
-    if version not in ('23.06.06', '26.12.01'):
-        rows = [x.split('job_recovery ', 1)[1] for x in records if ';job_recovery rows=' in x]
-        require(len(rows) == 1, 'Expected exactly one job recovery summary')
-        metrics = {k: int(v) for k, v in (item.split('=') for item in rows[0].split())}
-        require(metrics['rows'] >= 250001 and metrics['result'] >= 0 and
-                not any(metrics[k] for k in ('decode_failures', 'init_failures', 'resolver_failures')),
-                'Incomplete recovery ' + repr(metrics))
+    fixture = Path('/lab/history.count')
+    history_count = int(fixture.read_text()) if fixture.exists() else 220001
+    require(history_count in (220001, 250001), 'Unexpected synthetic history count')
+    metrics = recovery_summary(records, version, history_count)
+    if metrics is not None:
         results['job_recovery'] = metrics
     print('BENCHMARK', json.dumps(results, sort_keys=True), flush=True)
 

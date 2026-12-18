@@ -176,13 +176,25 @@ offline node, checked once per second. Report a lost offline bit as a
 separate release failure. Keep dispatch disabled. Guest boot, population
 checks, PTL assertions and shutdown are outside the timings.
 
+In the single-node history fixture, use `bash /lab/offline.sh check`
+after recording the original state. Exit 3 means the expected administrative
+restriction was lost and the node is free. Preserve that failure. For this
+specific fixture, the approved offline inventory contains just pbs-lab.
+After reviewing the mismatch, run `bash /lab/offline.sh reapply`, repeat
+`bash /lab/offline.sh check` and then run the PTL and population checks.
+Stop on any other error. Both modes require a queued job and disabled
+dispatch. Neither mode enables scheduling. Never use this fixture as an
+inventory for any other cluster.
+
 The instrumented server reports microseconds for the synchronous job
 search. Database time is wall time outside callbacks, including fetch,
 row conversion and cleanup. Reconstruction and enqueue are subsets of
 callback time. Resolver time covers calls through get_addr_of_nodebyname
 during that search and may overlap other phases. Do not sum overlapping
 metrics. Clock failure invalidates the timing. Uninstrumented RPMs have
-no internal timings. Report those as unavailable.
+no internal timings. Report those as unavailable. Run
+`python3 -B packaging/tests/vm/test_recovery.py` outside the VM to exercise
+the log checks for both fixture sizes and invalid summaries.
 
 ## PTL and controller restore with a live execution host
 
