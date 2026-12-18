@@ -1,14 +1,14 @@
 # Rocky Linux 8.8 RPM build comparison
 
-The default remains the hardened 26.12.01-2.el8 build. The optional
-26.12.01-3.el8 build matches the observable compiler and linker settings
-of the supplied OpenPBS 23.06.06-0 x86_64 binaries. Both builds use the
-same OpenPBS source. The compatibility packages are independent builds.
+The default is 26.12.01-4.hardened.el8. The optional
+26.12.01-4.compat.el8 targets the observable compiler and linker settings
+of the supplied OpenPBS 23.06.06-0 x86_64 binaries. The tables below
+record the original release 2 and release 3 comparison.
 
-**Keep the package sets in separate repositories.** Release 3 sorts
-above release 2. Mixing them would allow an ordinary upgrade to replace
-the hardened executables, including privileged programs, with non-PIE
-ones using lazy binding. Use the default for normal builds.
+**Keep the package sets in separate repositories.** Both profiles have
+the same RPM names. At equal release numbers hardened sorts above compat.
+A higher numeric release wins regardless of profile. Only enable the
+intended repository. The compat executables use non-PIE and lazy binding.
 
 ## Build and verify
 
@@ -16,15 +16,16 @@ Use the [Rocky 8.10 builder](BUILD.md) with elfutils installed. From a
 clean checkout run the following commands.
 
 ```sh
-make -C packaging all PROFILE=official
-make -C packaging rebuild PROFILE=official
-make -C packaging verify PROFILE=official
+make -C packaging all PROFILE=compat
+make -C packaging rebuild PROFILE=compat
+make -C packaging verify PROFILE=compat
 /usr/libexec/platform-python packaging/tests/vendor-profile.py
 ```
 
-The profile selects release 3 and requires the full debug package set.
-It writes to artifacts/official, including RPMS/x86_64, SRPMS, logs,
-checksums and manifests. Use PROFILE=official for clean, compare and
+The profile requires the full debug package set. PROFILE=official remains
+an alias for PROFILE=compat.
+It writes to artifacts/compat, including RPMS/x86_64, SRPMS, logs,
+checksums and manifests. Use PROFILE=compat for clean, compare and
 smoke as well. The default clean preserves this directory. The generated
 SRPM embeds the flags and probe choices. Its rebuild needs no additional
 flag macros. The RPM target alone is an intermediate step. Use all or
@@ -41,8 +42,8 @@ RPMs and run the following commands from the checkout root.
 
 ```sh
 LC_ALL=C.UTF-8 /usr/libexec/platform-python packaging/scripts/vendor.py \
-  "$OFFICIAL" 23.06.06-0 artifacts/official/manifests/reference.json
-make -C packaging compare PROFILE=official OFFICIAL="$OFFICIAL"
+  "$OFFICIAL" 23.06.06-0 artifacts/compat/manifests/reference.json
+make -C packaging compare PROFILE=compat OFFICIAL="$OFFICIAL"
 ```
 
 ## Evidence from 18 December 2026

@@ -6,8 +6,7 @@ server and execution, and SUSE dependency guards. The role split, file lists
 and lifecycle scriptlets did not change in that diff. Both versions already
 guard external pbs_version and pbs_release overrides. Keep the merged defaults
 in openpbs.spec and openpbs.spec.in in sync with VERSION. Compare the current
-root SPEC to packaging/rpm/openpbs.spec. Only two queue markers and
-%set_build_flags differ. Configure generates a separate SPEC under BUILD.
+root SPEC to packaging/rpm/openpbs.spec. Only the two patch queue markers differ. Configure generates a separate SPEC under BUILD.
 The materialized SPEC in SPECS embeds the requested release for SRPM rebuilds.
 See [version policy](VERSIONING.md). Distribution flags enable stack protection,
 PIE where applicable, RELRO, immediate binding, debug symbols and generic

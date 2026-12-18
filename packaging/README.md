@@ -6,6 +6,17 @@ of 2026-04-10. Upstream attribution and licensing remain in the source tree.
 The previous packaging baseline lives on packaging/23.06. The maintenance line
 is packaging/26.12 and integration results also go to develop.
 
+| Build | Server RPM | Build command |
+|---|---|---|
+| Hardened (default) | `openpbs-server-26.12.01-4.hardened.el8.x86_64.rpm` | `make -C packaging all` |
+| Vendor-compatible | `openpbs-server-26.12.01-4.compat.el8.x86_64.rpm` | `make -C packaging all PROFILE=compat` |
+
+Run `rpm -q openpbs-server` to identify the installed build. The RPM
+Release field carries the label for every role. Both profiles use the same
+package names. Publish them in separate repositories to avoid switching
+profiles during upgrades. Use `make -C packaging bundle` or
+`make -C packaging bundle PROFILE=compat` to verify and zip an existing build.
+
 On a prepared, clean Rocky 8.10 checkout run
 
 ```sh

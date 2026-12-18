@@ -1,5 +1,10 @@
 # Release history
 
+## 26.12.01-4.hardened.el8 and 26.12.01-4.compat.el8
+
+* Label the RPM Release, SRPM and ZIP with the build profile.
+* Keep the default hardened and accept PROFILE=official as a compat alias.
+
 ## 26.12.01-3.el8 (optional compatibility build)
 
 * Match the supplied Rocky 8.8 RPM compiler and linkage evidence.

@@ -11,6 +11,7 @@ import shutil
 import subprocess as sp
 import sys
 import tempfile
+import zipfile
 
 root = Path.cwd()
 base = root / 'packaging'
@@ -213,6 +214,28 @@ def build(action):
         run(sys.executable, base / 'scripts/verify.py', work, srpm)
 
 
+def bundle():
+    name = 'openpbs-%s-%s.el8.x86_64.zip' % (version, rpm_release)
+    files = sorted(out.glob('RPMS/x86_64/*.rpm')) + sorted(out.glob('SRPMS/*.src.rpm'))
+    files.append(out / 'manifests/build-info.json')
+    if profile == 'compat':
+        files.append(out / 'manifests/vendor.json')
+    entries = [(f, str(f.relative_to(out))) for f in files]
+    entries += [(root / item, item) for item in ('COPYRIGHT', 'LICENSE')]
+    checksums = ''.join(digest(f)+'  '+path+'\n' for f, path in entries)
+    with tempfile.TemporaryDirectory(dir=str(out)) as tmp:
+        archive = Path(tmp) / name
+        with zipfile.ZipFile(str(archive), 'w') as package:
+            for f, path in entries:
+                package.write(str(f), path)
+            package.writestr('SHA256SUMS', checksums)
+        with zipfile.ZipFile(str(archive)) as package:
+            require(package.testzip() is None, 'ZIP integrity failure')
+        archive.replace(out / name)
+    (out / (name+'.sha256')).write_text(digest(out / name)+'  '+name+'\n')
+    print('Bundle:', out / name, flush=True)
+
+
 action = sys.argv[1]
 if action in ('version', 'check-version'):
     check_version()
@@ -258,13 +281,15 @@ for d in ('logs', 'manifests', 'checksums'):
     (out / d).mkdir(exist_ok=True)
 if action == 'source':
     prepare()
-elif action in ('rpm', 'srpm', 'rebuild', 'verify', 'compare'):
+elif action in ('rpm', 'srpm', 'rebuild', 'verify', 'compare', 'bundle'):
     filename = {'rpm': 'build', 'srpm': 'srpm'}.get(action, action)+'.log'
     print('Log:', out / 'logs' / filename, flush=True)
     with (out / 'logs' / filename).open('w') as log:
-        if action in ('verify', 'compare'):
+        if action in ('verify', 'compare', 'bundle'):
             run(sys.executable, base / 'tests/source-audit.py', out)
-            run(sys.executable, base / 'scripts/verify.py', out, action)
+            run(sys.executable, base / 'scripts/verify.py', out, 'compare' if action == 'compare' else 'verify')
+            if action == 'bundle':
+                bundle()
         else:
             build(action)
 else:
