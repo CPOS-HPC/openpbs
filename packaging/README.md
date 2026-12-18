@@ -30,6 +30,7 @@ The SRPM includes the rendered SPEC and any extra packaging patches.
 Keep unsigned packages out of production pending the release gates.
 
 * [Official RPM comparison and optional compatible build](docs/OFFICIAL-BUILD.md)
+* [Opt-in cgroups v2 for CPU jobs](docs/CGROUPS-V2.md) · [Rocky 8, 9 and 10 VM results](tests/vm/v2/README.md)
 * [26.12.03 live-job and rollback results](docs/VM-RESULTS-26.12.03-1.md) · [Cgroups and GPU tests](tests/gpu/README.md)
 * [250,001-job recovery benchmark](docs/RECOVERY-250001.md)
 * [26.12.01 Rocky VM results](docs/VM-RESULTS-26.12.01-4.md) · [VM runner](tests/vm/README.md)

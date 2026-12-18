@@ -86,6 +86,36 @@ class V2(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'legacy'):
             self.hook['check_host']()
 
+    def test_missing_delegation_holds_before_launch(self):
+        event = self.pbs.event.return_value
+        event.type = self.pbs.EXECJOB_BEGIN
+        with patch.dict(self.hook['main'].__globals__,
+                        check_host=Mock(side_effect=ValueError('missing delegated controllers'))):
+            self.hook['main']()
+        self.pbs.hold_types.assert_called_once_with('s')
+        self.assertEqual(event.job.Hold_Types, self.pbs.hold_types.return_value)
+        event.job.rerun.assert_called_once_with()
+        event.reject.assert_called_once()
+        event.accept.assert_not_called()
+
+    def test_launch_and_attach_targets(self):
+        job = SimpleNamespace(id='2.server')
+        event = SimpleNamespace(job=job, pid=456, type=self.pbs.EXECJOB_LAUNCH)
+        target = self.root / 'job-2.server'
+        attach = Mock()
+        with patch.dict(self.hook['dispatch'].__globals__,
+                        attach=attach, allocation=Mock(return_value=(1, 4096))), \
+                patch('os.getppid', return_value=123):
+            self.hook['dispatch'](event)
+            attach.assert_called_once_with(target, 123, 1, 4096)
+            attach.reset_mock()
+            event.type = self.pbs.EXECJOB_ATTACH
+            self.hook['dispatch'](event)
+            attach.assert_called_once_with(target, 456, 1, 4096)
+            event.type = self.pbs.EXECJOB_RESIZE
+            with self.assertRaisesRegex(ValueError, 'resize'):
+                self.hook['dispatch'](event)
+
 
 if __name__ == '__main__':
     unittest.main()
