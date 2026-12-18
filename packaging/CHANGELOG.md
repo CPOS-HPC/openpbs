@@ -1,5 +1,10 @@
 # Release history
 
+## 26.12.04-1 (development)
+
+* Ship a disabled, separate cgroup v2 site hook for CPU-only natural vnodes.
+* Preserve the original v1 hook, configuration and default behavior.
+
 ## 26.12.03-1 (development)
 
 * Remove the cgroups debug message that printed the entire job environment.

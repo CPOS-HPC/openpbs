@@ -14,7 +14,7 @@ class RecoveryLog(unittest.TestCase):
             self.assertIsNone(recovery_summary([], version, 250001))
 
     def test_instrumented_versions(self):
-        for version in ('26.12.02', '26.12.03'):
+        for version in ('26.12.02', '26.12.03', '26.12.04'):
             for count in (220001, 250001):
                 line = self.line.replace('250007', str(count + 6)).replace('250002', str(count + 1))
                 self.assertEqual(recovery_summary([line], version, count)['rows'], count + 6)

@@ -99,6 +99,10 @@ def inspect(role, data):
     for tool in ('pbs_server.bin', 'pbs_comm', 'pbs_sched', 'pbs_mom'):
         expected = role == 'server' or (role == 'execution' and tool == 'pbs_mom')
         require(('/opt/pbs/sbin/'+tool in files) == expected, 'Incorrect placement '+tool)
+    for hook in ('pbs_cgroups', 'pbs_cgroups_v2'):
+        for suffix in ('.HK', '.PY'):
+            path = '/opt/pbs/lib/python/altair/pbs_hooks/' + hook + suffix
+            require((path in files) == (role == 'server'), 'Incorrect hook placement '+path)
     unit = '/usr/lib/systemd/system/pbs.service'
     require((unit in files) == (role != 'client'), 'Incorrect unit placement')
     if unit in files:
@@ -151,7 +155,8 @@ evrs = [('0', '23.06.06', '0'), ('0', '26.12.01', '1.local.el8'),
         ('0', '26.12.01', '4.compat.el8'), ('0', '26.12.01', '4.hardened.el8'),
         ('0', '26.12.01', '5.compat.el8'), ('0', '26.12.02', '1.compat.el8'),
         ('0', '26.12.02', '1.hardened.el8'), ('0', '26.12.03', '1.compat.el8'),
-        ('0', '26.12.03', '1.hardened.el8')]
+        ('0', '26.12.03', '1.hardened.el8'), ('0', '26.12.04', '1.compat.el8'),
+        ('0', '26.12.04', '1.hardened.el8')]
 for a, b in zip(evrs, evrs[1:]):
     require(rpm.labelCompare(a, b) < 0, 'EVR failure')
     print('EVR OK', a, '<', b)
