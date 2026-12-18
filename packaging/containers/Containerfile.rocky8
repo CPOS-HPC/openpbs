@@ -13,7 +13,7 @@ COPY tests/vm/datastore.sql /vm/datastore.sql
 FROM base AS builder
 COPY rpm/openpbs.spec /tmp/openpbs.spec
 RUN dnf -y --enablerepo=powertools install git make rpm-build redhat-rpm-config \
-    python3 python3-rpm patch cpio binutils elfutils findutils tar gzip which diffutils \
+    python3 python3-rpm python3-setuptools patch cpio binutils elfutils findutils tar gzip which diffutils \
     file flex bison hostname shadow-utils libpciaccess-devel numactl-devel systemd-devel && \
     dnf -y --enablerepo=powertools builddep /tmp/openpbs.spec && \
     rpm -q --qf '%{VERSION}\n' postgresql-contrib | grep -Fx 10.23 && \
