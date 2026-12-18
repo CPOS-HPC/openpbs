@@ -19,6 +19,7 @@ builder() {
 }
 builder env PYTHONPATH=test/fw python3 -B packaging/tests/gpu/test_policy.py
 builder python3 -B packaging/tests/gpu/test_hook.py
+builder env PYTHONPATH=test/fw python3 -B packaging/examples/accounting/test_attempts.py
 builder make -C packaging check all JOBS=2
 mkdir -p "$out/manifests"
 for image in builder test; do

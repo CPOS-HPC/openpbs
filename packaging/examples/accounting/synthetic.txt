@@ -1,0 +1,12 @@
+01/01/2024 00:00:00;Q;101.example;user=demo ctime=1704067200 qtime=1704067200 etime=1704067200
+01/01/2024 00:00:00;S;101.example;user=demo ctime=1704067200 qtime=1704067200 etime=1704067200 start=1704067200 exec_host=alpha/0 exec_vnode=(alpha:ncpus=2) Resource_List.ncpus=2 queue=batch
+01/01/2024 00:00:05;Q;102[3].example;user=demo ctime=1704067205 qtime=1704067205 etime=1704067205
+01/01/2024 00:00:10;S;102[3].example;user=demo ctime=1704067205 qtime=1704067205 etime=1704067205 start=1704067210 exec_host=alpha/0 exec_vnode=(alpha:ncpus=1) Resource_List.ncpus=1 queue=batch
+01/01/2024 00:00:20;R;101.example;user=demo ctime=1704067200 qtime=1704067200 etime=1704067200 start=1704067200 exec_host=alpha/0 exec_vnode=(alpha:ncpus=2) Resource_List.ncpus=2 queue=batch end=1704067220 resources_used.walltime=00:00:20 run_count=1
+01/01/2024 00:00:30;E;102[3].example;user=demo ctime=1704067205 qtime=1704067205 etime=1704067205 start=1704067210 exec_host=alpha/0 exec_vnode=(alpha:ncpus=1) Resource_List.ncpus=1 queue=batch end=1704067230 resources_used.walltime=00:00:20 run_count=1
+01/01/2024 00:00:40;Q;103.example;user=demo ctime=1704067240 qtime=1704067240 etime=1704067240
+01/01/2024 00:00:42;S;103.example;user=demo ctime=1704067240 qtime=1704067240 etime=1704067240 start=1704067242 exec_host=gamma/0 exec_vnode=(gamma:ncpus=8) Resource_List.ncpus=8 queue=batch
+01/01/2024 00:01:20;S;103.example;user=demo ctime=1704067240 qtime=1704067240 etime=1704067240 start=1704067280 exec_host=beta/0 exec_vnode=(beta:ncpus=1) Resource_List.ncpus=1 queue=batch
+01/01/2024 00:01:30;E;103.example;user=demo ctime=1704067240 qtime=1704067240 etime=1704067240 start=1704067280 exec_host=beta/0 exec_vnode=(beta:ncpus=1) Resource_List.ncpus=1 queue=batch end=1704067290 resources_used.walltime=00:00:10 run_count=2
+01/01/2024 01:00:00;S;101.example;user=demo ctime=1704067200 qtime=1704067200 etime=1704067200 start=1704070800 exec_host=beta/0 exec_vnode=(beta:ncpus=4) Resource_List.ncpus=4 queue=batch
+01/01/2024 01:00:30;E;101.example;user=demo ctime=1704067200 qtime=1704067200 etime=1704067200 start=1704070800 exec_host=beta/0 exec_vnode=(beta:ncpus=4) Resource_List.ncpus=4 queue=batch end=1704070830 resources_used.walltime=00:00:30 run_count=2
