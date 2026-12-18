@@ -3,7 +3,8 @@
 ## 26.12.02-1 development gates
 
 - [x] Verify the [hardened development matrix](VM-RESULTS-26.12.02-1.md) with stock and upgraded MoMs, a live job and complete controller restore.
-- [ ] Confirm repeated cold-start results, administrative offline state and the exact release RPM hashes before promotion.
+- [x] Verify [nine cold starts with 250,001 synthetic IDs](RECOVERY-250001.md).
+- [ ] Reconcile vendor offline state and verify exact release RPMs before promotion.
 - [ ] Repeat live-job qualification on the compat artifacts selected for release.
 
 ## Release 4 validation

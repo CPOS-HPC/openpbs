@@ -30,6 +30,8 @@ values of the exact RPMs installed on the controller and execution peer.
 | execution | `7da43b13ac5fb595c0171f49badca941772956c41a6d5415567ec16a3b70a767` | `aba4a0f665ea3668d1a39999f313388a4a0c96d5fd44c96b35d55d7440fb03b0` |
 | client | `002df8aa183a30ffe91a7d4ce9640671d06c7bce3c716c4d79e05a61e3fbec0c` | `3198eaa3ce134f3f17eca2df11ab9da176aa932c1fc843ccc6e0507e1286f78f` |
 
+See the [large-history benchmark](RECOVERY-250001.md) for repeated cold starts.
+
 ## Live-job matrix
 
 Two separate pairs of SELinux-enforcing Rocky 8.10 QEMU guests communicated
