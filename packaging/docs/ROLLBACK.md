@@ -1,7 +1,8 @@
 # Rollback decision
 
 **Keep scheduling and client access disabled throughout restoration.**
-In the [Rocky 8.10 VM rehearsal](VM-RESULTS-26.12.01.md), the original
+The [release 2 run](VM-RESULTS-26.12.01-2.md) reproduced the
+[release 1 result](VM-RESULTS-26.12.01.md). The original
 cold disk contained a node with nd_state=1. Even a clean restore on
 23.06.06 reported that node as free. An in-place RPM downgrade from
 26.12.01 reproduced the failure, including on a disk with nd_state=1025. Compare the approved offline inventory

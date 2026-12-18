@@ -68,7 +68,9 @@ stack and XDMoD parser were unavailable.
 | 26.12.01 | 26.12.01 MoM | PASS, remote job exited 0 |
 | 26.12.01 | 26.12.01 client | PASS, query, held submission and deletion |
 
-See the [VM report](VM-RESULTS-26.12.01.md) for the rebuilt baseline, flatuid setting and role switch warning.
+The [release 2 rerun](VM-RESULTS-26.12.01-2.md) used a rebuilt 23.06.06
+baseline and flatuid=True. See the [release 1 report](VM-RESULTS-26.12.01.md)
+for the earlier role switch warning.
 
 Use a coordinated upgrade unless these combinations pass a site-specific
 rehearsal. No rolling-upgrade guarantee follows from stable protocol IDs.

@@ -11,11 +11,16 @@
 - [x] Enable the local MoM on the upgraded server guest. Start PBS,
   complete a job with exit 0, delete a held job and stop the service.
   Local transcripts are in artifacts/logs/release-2.
+- [x] Run a fresh installation, restart with a running job and test both
+  MoM and client versions against the release 2 server in isolated VMs.
+- [x] Upgrade from rebuilt 23.06.06-0, restart release 2 with 220,001
+  synthetic history IDs and compare all 220,008 job rows after logical
+  restore. See the [release 2 report](VM-RESULTS-26.12.01-2.md).
+- [ ] Preserve the offline node inventory during rollback. Both the
+  original cold restore and RPM downgrade to 23.06.06 reported free
+  before dispatch despite a stored administrative offline bit.
 
 ## Prior release 1 evidence
-
-The large-history and mixed-version runs below used the previous packages.
-They have not been repeated on release 2.
 
 - [x] Preserve 23.06 branch and artifacts. Verify both parent SHAs, upstream
   ancestry and all 85 entries in the delta ledger.
@@ -39,7 +44,6 @@ They have not been repeated on release 2.
 
 - [ ] Clean multi-ID Mock or container build.
 - [ ] Rehearse with the exact vendor RPMs and production-like topology.
-  Resolve loss of the administrative offline flag after 23.06.06 restore and downgrade.
   Qualify recovery time on representative hardware with realistic histories.
 - [ ] FreeIPA, SSSD, GSS requirements, site hooks, cgroups, GPUs and MPI.
 - [ ] Open OnDemand, XDMoD replay and external library ABI sign-off.
