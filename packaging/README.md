@@ -1,4 +1,4 @@
-# OpenPBS 26.12.04
+# OpenPBS 26.12.05
 
 This independent RPM build uses the full
 [OpenPBS master snapshot](https://github.com/openpbs/openpbs/commit/cd7ab5edaf03dcac2f1cb9e2f42d75eb117d468a)
@@ -8,8 +8,8 @@ is packaging/26.12 and integration results also go to develop.
 
 | Build | Server RPM | Build command |
 |---|---|---|
-| Hardened (default) | `openpbs-server-26.12.04-1.hardened.el8.x86_64.rpm` | `make -C packaging all` |
-| Vendor-compatible | `openpbs-server-26.12.04-1.compat.el8.x86_64.rpm` | `make -C packaging all PROFILE=compat` |
+| Hardened (default) | `openpbs-server-26.12.05-1.hardened.el8.x86_64.rpm` | `make -C packaging all` |
+| Vendor-compatible | `openpbs-server-26.12.05-1.compat.el8.x86_64.rpm` | `make -C packaging all PROFILE=compat` |
 
 Run `rpm -q openpbs-server` to identify the installed build. The RPM
 Release field carries the label for every role. Both profiles use the same
@@ -30,7 +30,7 @@ The SRPM includes the rendered SPEC and any extra packaging patches.
 Keep unsigned packages out of production pending the release gates.
 
 * [Official RPM comparison and optional compatible build](docs/OFFICIAL-BUILD.md)
-* [Opt-in cgroups v2 for CPU jobs](docs/CGROUPS-V2.md) · [Rocky 8, 9 and 10 VM results](tests/vm/v2/README.md)
+* [Opt-in cgroups v2 for CPU and NVIDIA jobs](docs/CGROUPS-V2.md) · [Rocky 8, 9 and 10 VM results](tests/vm/v2/README.md)
 * [26.12.03 live-job and rollback results](docs/VM-RESULTS-26.12.03-1.md) · [Cgroups and GPU tests](tests/gpu/README.md)
 * [250,001-job recovery benchmark](docs/RECOVERY-250001.md)
 * [26.12.01 Rocky VM results](docs/VM-RESULTS-26.12.01-4.md) · [VM runner](tests/vm/README.md)

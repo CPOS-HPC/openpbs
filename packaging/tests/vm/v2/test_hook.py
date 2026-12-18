@@ -19,7 +19,7 @@ class V2(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.hook['leaf'].__globals__['BASE'] = self.root
+        self.hook['leaf'].__globals__.update(BASE=self.root, STATE=self.root / 'grants')
 
     def test_opt_in(self):
         for name in ('pbs_cgroups', 'pbs_cgroups_v2'):
@@ -35,10 +35,10 @@ class V2(unittest.TestCase):
     def test_chunks(self):
         chunk = SimpleNamespace(vnode_name='host', chunk_resources=dict(ncpus=1, mem=32768))
         job = SimpleNamespace(exec_vnode=SimpleNamespace(chunks=[chunk, chunk]))
-        self.assertEqual(self.hook['allocation'](job, 'host'), (2, 67108864))
+        self.assertEqual(self.hook['allocation'](job, 'host'), (2, 67108864, 0))
         with self.assertRaises(ValueError):
             self.hook['allocation'](job, 'other')
-        for resources in (dict(ncpus=1), dict(mem=64), dict(ncpus=1, mem=64, ngpus=1)):
+        for resources in (dict(ncpus=1), dict(mem=64), dict(ncpus=1, mem=64, ngpus=-1)):
             chunk.chunk_resources = resources
             with self.assertRaises(ValueError):
                 self.hook['allocation'](job, 'host')
@@ -104,7 +104,8 @@ class V2(unittest.TestCase):
         target = self.root / 'job-2.server'
         attach = Mock()
         with patch.dict(self.hook['dispatch'].__globals__,
-                        attach=attach, allocation=Mock(return_value=(1, 4096))), \
+                        attach=attach, gpu_inventory=Mock(return_value=None),
+                        allocation=Mock(return_value=(1, 4096, 0))), \
                 patch('os.getppid', return_value=123):
             self.hook['dispatch'](event)
             attach.assert_called_once_with(target, 123, 1, 4096)
