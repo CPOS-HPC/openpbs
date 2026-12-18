@@ -8200,7 +8200,7 @@ main(int argc, char *argv[])
 	cleanup_hooks_in_path_spool(0);
 
 #ifdef PYTHON
-#ifdef WIN32
+#if defined(WIN32) || PY_VERSION_HEX < 0x03080000
 	set_py_progname();
 	Py_NoSiteFlag = 1;
 	Py_FrozenFlag = 1;

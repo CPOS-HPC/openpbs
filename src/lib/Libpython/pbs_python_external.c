@@ -93,6 +93,7 @@ char *pbs_python_daemon_name;
  * ===================   BEGIN   EXTERNAL ROUTINES  ===================
  */
 
+#if PY_VERSION_HEX >= 0x03080000 && !defined(WIN32)
 static int
 initialize_python_config(int install_signal_handlers)
 {
@@ -141,6 +142,7 @@ initialize_python_config(int install_signal_handlers)
 
 	return 0;
 }
+#endif
 
 /**
  *
@@ -220,7 +222,7 @@ pbs_python_ext_start_interpreter(struct python_interpreter_data *interp_data)
 		goto ERROR_EXIT;
 	}
 
-#ifdef WIN32
+#if defined(WIN32) || PY_VERSION_HEX < 0x03080000
 	Py_NoSiteFlag = 1;
 	Py_FrozenFlag = 1;
 	Py_OptimizeFlag = 2;          /* TODO make this a compile flag variable */
@@ -412,7 +414,7 @@ pbs_python_ext_quick_start_interpreter(void)
 	snprintf(pbs_python_destlib2, MAXPATHLEN, "%s/lib/python/altair/pbs/v1",
 		 pbs_conf.pbs_exec_path);
 
-#ifdef WIN32
+#if defined(WIN32) || PY_VERSION_HEX < 0x03080000
 	Py_NoSiteFlag = 1;
 	Py_FrozenFlag = 1;
 	Py_OptimizeFlag = 2;	      /* TODO make this a compile flag variable */

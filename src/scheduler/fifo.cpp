@@ -165,7 +165,7 @@ schedinit(int nthreads)
 	set_ical_zoneinfo(zone_dir);
 
 #ifdef PYTHON
-#ifdef WIN32
+#if defined(WIN32) || PY_VERSION_HEX < 0x03080000
 	Py_NoSiteFlag = 1;
 	Py_FrozenFlag = 1;
 	Py_IgnoreEnvironmentFlag = 1;

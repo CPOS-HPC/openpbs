@@ -126,7 +126,7 @@ get_py_progname(char **binpath)
 	return 1;
 #endif
 }
-#ifdef WIN32
+#if defined(WIN32) || (defined(PYTHON) && PY_VERSION_HEX < 0x03080000)
 /**
  * @brief set_py_progname
  * 	Find and tell Python interpreter where python binary is located
@@ -151,6 +151,12 @@ set_py_progname(void)
 		free(python_binpath);
 	}
 	Py_SetProgramName(w_python_binpath);
+#ifndef WIN32
+	/* Mirror isolated PyConfig initialization on EL8 Python 3.6. */
+	Py_IsolatedFlag = 1;
+	Py_NoUserSiteDirectory = 1;
+	Py_OptimizeFlag = 2;
+#else
 	/*
 	 *  There is a bug in windows version of python resulting need to set python home explicitly.
 	 */
@@ -165,6 +171,7 @@ set_py_progname(void)
 		free(python_homepath);
 	}
 	Py_SetPythonHome(w_python_homepath);
+#endif
 
 	return 0;
 #else
