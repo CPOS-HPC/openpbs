@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess as sp
 import sys
@@ -13,15 +14,12 @@ import tempfile
 
 root = Path.cwd()
 base = root / 'packaging'
-profile = os.getenv('PROFILE') or 'hardened'
-if profile not in ('hardened', 'official'):
-    sys.exit('Expected PROFILE=hardened or official')
+from versioning import profile, check_version, version, release, template, release_pattern, upstream
 out = root / 'artifacts'
 if profile == 'official':
     out = out / 'official'
     if out.is_symlink():
         sys.exit('Refusing symlinked official output')
-from versioning import check_version, version, release, template, release_pattern, upstream
 pin = sp.check_output(['git', 'rev-parse', 'HEAD'], universal_newlines=True).strip()
 slim = os.getenv('SLIM') or '0'
 spec = out / 'SPECS/openpbs.spec'
@@ -73,6 +71,8 @@ def check():
     require(query('getconf', 'GNU_LIBC_VERSION') == 'glibc 2.28', 'Expected glibc 2.28')
     require(query('rpm', '-q', '--qf', '%{VERSION}', 'postgresql-contrib') == '10.23',
             'Expected PostgreSQL 10.23 contrib in the build environment')
+    if profile == 'official':
+        require(shutil.which('eu-readelf'), 'Install elfutils to inspect DWARF')
     print(pin, query('gcc', '-dumpfullversion'), query('rpm', '--version'), 'jobs', jobs)
 
 
@@ -178,6 +178,11 @@ def build(action):
     if action != 'srpm' and sp.call(['rpm', '-q', '--quiet', 'libtool-ltdl-devel']) != 0:
         args[0] = base / 'scripts/rocky8-local.sh'
     run(*args, *(['--rebuild', srpm] if rebuild else ['-bs' if action == 'srpm' else '-ba', spec]))
+    if profile == 'official' and action != 'srpm':
+        log.flush()
+        calls = [shlex.split(line)[2:] for line in Path(log.name).read_text(errors='replace').splitlines()
+                 if line.startswith('+ ../configure ')]
+        require(calls == [info['configure_options']], 'Unexpected configure arguments: '+str(calls))
     if action == 'rpm':
         generated = work / 'BUILD' / ('openpbs-'+version) / 'build'
         require('#define PBS_VERSION "'+version+'"' in (generated / 'src/include/pbs_version.h').read_text(),
@@ -231,7 +236,10 @@ if action == 'clean':
     sys.exit()
 require(re.fullmatch('[1-9][0-9]*', release) and slim in ('0', '1'), 'Invalid RELEASE or SLIM')
 if profile == 'official':
-    require(slim == '0' and int(release) > 2, 'Use RELEASE=3 or later and full debug packages for official builds')
+    require(slim == '0', 'The official profile requires debug packages')
+    require((version, release) == ('26.12.01', '3'), 'The Rocky 8.8 reference profile is for 26.12.01 RELEASE=3')
+elif version == '26.12.01' and release == '3' and action in ('source', 'rpm', 'srpm'):
+    sys.exit('Release 3 identifies the official profile. Use RELEASE=4 for the next hardened revision.')
 epoch = os.getenv('SOURCE_DATE_EPOCH') or query('git', 'show', '-s', '--format=%ct', pin)
 require(epoch.isdigit(), 'Invalid SOURCE_DATE_EPOCH')
 os.environ['SOURCE_DATE_EPOCH'] = epoch
@@ -241,6 +249,9 @@ require(re.fullmatch('[1-9][0-9]*', jobs), 'Invalid JOBS')
 if action == 'check':
     check()
     sys.exit()
+if profile == 'official' and not out.parent.exists():
+    out.parent.mkdir()
+    (out.parent / '.openpbs-build').touch()
 require(not out.exists() or (out / '.openpbs-build').is_file() or not any(out.iterdir()),
         'Refusing to reuse unmanaged artifacts directory')
 out.mkdir(parents=True, exist_ok=True)

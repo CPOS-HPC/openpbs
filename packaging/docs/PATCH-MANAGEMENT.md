@@ -28,9 +28,9 @@ unique four-digit sequence and a .patch extension.
    repository root and inspect the logs, metadata and packaged patches.
 
 ```sh
-make -C packaging all RELEASE=3
+make -C packaging all RELEASE=4
 rpm -qlp artifacts/SRPMS/*.src.rpm
-make -C packaging rebuild RELEASE=3
+make -C packaging rebuild RELEASE=4
 make -C packaging smoke
 ```
 

@@ -69,7 +69,7 @@ Run `make -C packaging TARGET`. The default target is all.
 | smoke | Build a test image and install into three offline containers |
 | clean | Remove generated build outputs and preserve artifacts/vm |
 
-Use `make -C packaging all RELEASE=3 JOBS=8` for the next revision and pass
+Use `make -C packaging all RELEASE=4 JOBS=8` for the next revision and pass
 the same RELEASE to rebuild. SLIM=1 suppresses debug subpackages for local
 tests. Default concurrency is the smallest of CPU affinity, one job per
 2 GiB available memory and 16, with a minimum of one. In memory-limited

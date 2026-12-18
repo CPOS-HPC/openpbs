@@ -9,7 +9,7 @@ tag name is v26.12.01-2. It has not been created.
 2. Synchronize AC_INIT in configure.ac and pbs_version in the root and
    downstream SPEC. Keep @PBS_VERSION@ in openpbs.spec.in. Update the
    pbs_release default in all three SPEC files to N%{?dist}.
-   Use RELEASE=3 on make for a temporary packaging build.
+   Use RELEASE=4 on make for a temporary packaging build.
 3. Run make -C packaging check-version. Commit the reviewed files, changelog
    and any new baseline tests before building. Run all, rebuild and smoke.
    Preserve historic thresholds, fixtures and earlier release references.

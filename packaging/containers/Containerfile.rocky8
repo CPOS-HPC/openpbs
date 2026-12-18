@@ -11,7 +11,7 @@ COPY tests/installed.sh tests/hook.sh tests/database.sh /
 FROM base AS builder
 COPY rpm/openpbs.spec /tmp/openpbs.spec
 RUN dnf -y --enablerepo=powertools install git make rpm-build redhat-rpm-config \
-    python3 python3-rpm patch cpio binutils findutils tar gzip which diffutils \
+    python3 python3-rpm patch cpio binutils elfutils findutils tar gzip which diffutils \
     file flex bison hostname shadow-utils && \
     dnf -y --enablerepo=powertools builddep /tmp/openpbs.spec && \
     rpm -q --qf '%{VERSION}\n' postgresql-contrib | grep -Fx 10.23 && \

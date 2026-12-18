@@ -7,6 +7,7 @@ scripts/run.sh verify
 scripts/builddeps.sh test
 version=$(sed -n "s/^VERSION=//p" VERSION)
 cd ../artifacts
+if [[ ${PROFILE:-} == official ]]; then cd official; fi
 for role in server execution client; do
     packages=(RPMS/x86_64/openpbs-"$role"-"$version"-*.rpm)
     if [[ $role == server ]]; then

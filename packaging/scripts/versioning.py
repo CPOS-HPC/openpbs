@@ -8,7 +8,10 @@ base = Path(__file__).resolve().parents[1]
 root = base.parent
 values = dict(line.split('=', 1) for line in (base / 'VERSION').read_text().splitlines())
 version = values['VERSION']
-release = os.getenv('RELEASE') or values['RELEASE']
+profile = os.getenv('PROFILE') or 'hardened'
+if profile not in ('hardened', 'official'):
+    raise SystemExit('Expected PROFILE=hardened or official')
+release = os.getenv('RELEASE') or ('3' if profile == 'official' else values['RELEASE'])
 upstream = (base / 'UPSTREAM').read_text().strip()
 template = (base / 'rpm/openpbs.spec').read_text()
 release_pattern = r'(?m)^%define pbs_release [1-9][0-9]*%\{\?dist\}$'

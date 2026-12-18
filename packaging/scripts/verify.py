@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 import rpm
-from versioning import version, check_version, upstream
+from versioning import profile, version, check_version, upstream
 
 work = Path(sys.argv[1])
 mode = sys.argv[2]
@@ -18,6 +18,8 @@ reports = work / 'manifests'
 report = reports / 'build-info.json'
 info = json.loads(report.read_text())
 check_version()
+if info.get('profile', 'hardened') != profile:
+    raise SystemExit('Wrong build profile')
 if info['version'] != version or info['upstream_commit'] != upstream:
     raise SystemExit('Manifest version or upstream mismatch')
 release = info['downstream_release']
@@ -181,6 +183,9 @@ with (reports / 'packages.txt').open('w') as listing, (reports / 'dependencies.t
                 print(elf(p), file=deps)
             if mode == 'compare':
                 compare(role, data, p)
+if info.get('profile') == 'official':
+    sp.check_call([sys.executable, str(Path(__file__).with_name('vendor.py')),
+                   str(work / 'RPMS/x86_64'), version+'-'+release, str(reports / 'vendor.json')])
 if mode != 'compare':
     info['verification_result'] = 'passed'
     report.write_text(json.dumps(info, indent=2)+'\n')

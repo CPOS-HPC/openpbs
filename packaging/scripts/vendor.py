@@ -1,0 +1,128 @@
+"""Compare RPM build evidence without installing or running the payloads (EL8)."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess as sp
+import sys
+import tempfile
+
+reference = Path(__file__).resolve().parents[1] / 'rpm/rocky88.json'
+roles = ['server', 'execution', 'client']
+packages = roles + ['devel', 'debugsource', 'debuginfo'] + [r+'-debuginfo' for r in roles]
+
+
+def check(ok, msg):
+    if not ok:
+        raise SystemExit(msg)
+
+
+def output(*args):
+    return sp.check_output(list(map(str, args)), universal_newlines=True)
+
+
+def unpack(package, tmp):
+    with sp.Popen(['rpm2cpio', str(package)], stdout=sp.PIPE) as proc:
+        sp.check_call(['cpio', '-idm', '--quiet', '--no-absolute-filenames'], cwd=str(tmp), stdin=proc.stdout)
+        check(proc.wait() == 0, 'Cannot unpack '+package.name)
+
+
+def producers(debug):
+    result = set()
+    with sp.Popen(['eu-readelf', '--debug-dump=info', str(debug)], stdout=sp.PIPE,
+                  universal_newlines=True, errors='replace') as proc:
+        for line in proc.stdout:
+            if line.lstrip().startswith('producer '):
+                match = re.search(r'"(GNU C[^"]+?) \(Red Hat 8\.5\.0-\d+\) (.+)"', line)
+                check(match, 'Unknown DWARF producer '+line)
+                result.add(match[1]+' '+match[2])
+        check(proc.wait() == 0 and result, 'No compiler evidence for '+str(debug))
+    return sorted(result)
+
+
+def binary(path, debug):
+    elf = output('readelf', '-Whld', path)
+    kind = re.search(r'Type:\s+(\w+)', elf)[1]
+    flags = [kind, 'RELRO' if 'GNU_RELRO' in elf else 'no-RELRO',
+             'now' if 'BIND_NOW' in elf or re.search(r'Flags:.*\bNOW\b', elf) else 'lazy']
+    libs = sorted(re.findall(r'\(NEEDED\).*?\[(.*?)\]', elf))
+    paths = re.findall(r'\((RPATH|RUNPATH)\).*?\[(.*?)\]', elf)
+    return dict(flags=' '.join(flags), paths=['='.join(p) for p in paths],
+                libs=libs, producers=producers(debug))
+
+
+def inspect(directory, evr):
+    files = {r: directory / ('openpbs-'+r+'-'+evr+'.x86_64.rpm') for r in packages}
+    result = dict(roles={}, elf={})
+    for role, package in files.items():
+        check(package.is_file(), 'Missing '+str(package))
+        sp.check_call(['rpm', '-K', str(package)], stdout=sp.DEVNULL)
+        fmt = '%{NEVRA}.rpm\n%{RPMVERSION} %{PREFIXES} %{PAYLOADCOMPRESSOR} %{PAYLOADFLAGS}\n%{OPTFLAGS}'
+        name, header, opts = output('rpm', '-qp', '--qf', fmt, package).splitlines()
+        check(name == package.name, name)
+        for key, value in [('header', header), ('optflags', opts)]:
+            check(result.setdefault(key, value) == value, 'Inconsistent '+key+' for '+name)
+    with tempfile.TemporaryDirectory() as tmp:
+        for role in roles:
+            base = Path(tmp) / role
+            base.mkdir()
+            unpack(files['debuginfo'], base)
+            unpack(files[role], base)
+            unpack(files[role+'-debuginfo'], base)
+            names = []
+            for name in output('rpm', '-qpl', files[role]).splitlines():
+                if not name.startswith('/opt/pbs/'):
+                    continue
+                path = base / name[1:]
+                if path.is_symlink() or not path.is_file():
+                    continue
+                with path.open('rb') as f:
+                    if f.read(4) != b'\x7fELF':
+                        continue
+                debug = base / ('usr/lib/debug'+name+'-'+evr+'.x86_64.debug')
+                item = binary(path, debug)
+                check(result['elf'].setdefault(name, item) == item, 'Role mismatch '+name)
+                names.append(name)
+            check(names, 'No ELF files in '+role)
+            result['roles'][role] = sorted(names)
+    return result
+
+
+def compare(expected, actual):
+    # The new upstream JSON library is the only allowed link expansion.
+    lib = '/opt/pbs/lib/libpbsjson.so.0.0.0'
+    if lib in actual['elf']:
+        data = actual['elf'].pop(lib)
+        model = expected['elf']['/opt/pbs/lib/libpbs.so.0.0.0']
+        for key in ['flags', 'producers']:
+            check(data[key] == model[key], 'JSON library differs in '+key)
+        check(data['paths'] == [] and data['libs'] == sorted([
+            'libcjson.so.1', 'libdl.so.2', 'libcrypt.so.1', 'libc.so.6']), 'Unexpected JSON library linkage')
+        for names in actual['roles'].values():
+            check(lib in names, 'Missing JSON library')
+            names.remove(lib)
+        for cmd in ['qstat', 'pbsnodes']:
+            deps = actual['elf']['/opt/pbs/bin/'+cmd]['libs']
+            for dep in ['libcjson.so.1', 'libpbsjson.so.0']:
+                check(dep in deps, 'Missing '+dep+' for '+cmd)
+                deps.remove(dep)
+    for k in ['header', 'optflags', 'roles']:
+        check(actual[k] == expected[k], 'Vendor mismatch in '+k)
+    check(set(actual['elf']) == set(expected['elf']), 'Vendor ELF set mismatch')
+    for name, data in expected['elf'].items():
+        for key, value in data.items():
+            got = actual['elf'][name][key]
+            check(got == value, '%s %s expected %s got %s' % (name, key, value, got))
+    print('Vendor profile passed for', len(expected['elf']), 'common ELF paths and nine RPM headers')
+
+
+if __name__ == '__main__':
+    directory, evr, report = sys.argv[1:]
+    expected = json.loads(reference.read_text())
+    if evr == '23.06.06-0':
+        for name, digest in expected['rpm_sha256'].items():
+            check(hashlib.sha256((Path(directory) / name).read_bytes()).hexdigest() == digest,
+                  'Unexpected reference RPM '+name)
+    observed = inspect(Path(directory), evr)
+    Path(report).write_text(json.dumps(observed, sort_keys=True, indent=2)+'\n')
+    compare(expected, observed)
