@@ -84,6 +84,7 @@
 #include "queue.h"
 #include "reservation.h"
 #include "pbs_db.h"
+#include "recovery_metrics.h"
 #include "pbs_nodes.h"
 #include "tracking.h"
 #include "provision.h"
@@ -169,6 +170,31 @@ extern pbs_queue *recov_queue_cb(pbs_db_obj_info_t *, int *);
 extern pbs_sched *recov_sched_cb(pbs_db_obj_info_t *, int *);
 extern void revert_alter_reservation(resc_resv *presv);
 extern void log_licenses(pbs_licenses_high_use *pu);
+struct recovery_metrics job_recovery;
+
+/* The database search fetches and decodes rows synchronously between callbacks. */
+static void
+log_job_recovery(int result)
+{
+	struct recovery_metrics *m = &job_recovery;
+	recovery_ns elapsed = recovery_now() - m->start;
+
+	m->active = 0;
+	if (m->clock_failed || elapsed < m->callbacks) {
+		log_event(PBSEVENT_SYSTEM, PBS_EVENTCLASS_SERVER, LOG_WARNING,
+			  msg_daemonname, "job_recovery timing unavailable");
+		return;
+	}
+	log_eventf(PBSEVENT_SYSTEM, PBS_EVENTCLASS_SERVER, LOG_NOTICE, msg_daemonname,
+		   "job_recovery rows=%lu result=%d decode_failures=%lu init_failures=%lu "
+		   "total_us=%llu db_us=%llu callbacks_us=%llu reconstruct_us=%llu enqueue_us=%llu "
+		   "resolver_calls=%lu resolver_failures=%lu resolver_us=%llu",
+		   m->rows, result, m->decode_failures, m->init_failures,
+		   elapsed / 1000, (elapsed - m->callbacks) / 1000, m->callbacks / 1000,
+		   m->reconstruct / 1000, m->enqueue / 1000,
+		   m->resolves, m->resolve_failures, m->resolve / 1000);
+}
+
 /* Private functions in this file */
 
 static void catch_child(int);
@@ -715,7 +741,11 @@ pbsd_init(int type)
 	/* get jobs from DB */
 	obj.pbs_db_obj_type = PBS_DB_JOB;
 	obj.pbs_db_un.pbs_db_job = &dbjob;
+	memset(&job_recovery, 0, sizeof(job_recovery));
+	job_recovery.active = 1;
+	job_recovery.start = recovery_now();
 	rc = pbs_db_search(conn, &obj, NULL, (query_cb_t) &recov_job_cb);
+	log_job_recovery(rc);
 	if (rc == -1) {
 		pbs_db_get_errmsg(PBS_DB_ERR, &conn_db_err);
 		if (conn_db_err != NULL) {
@@ -1597,6 +1627,7 @@ pbsd_init_reque(job *pjob, int change_state)
 	char newstate;
 	int newsubstate;
 	int rc;
+	recovery_ns before_enqueue;
 
 	/* re-enqueue the job into the queue it was in */
 
@@ -1613,7 +1644,10 @@ pbsd_init_reque(job *pjob, int change_state)
 	/* make sure substate attributes match actual value */
 	post_attr_set(get_jattr(pjob, JOB_ATR_substate));
 
-	if ((rc = svr_enquejob(pjob, NULL)) == 0) {
+	before_enqueue = recovery_now();
+	rc = svr_enquejob(pjob, NULL);
+	job_recovery.enqueue += recovery_now() - before_enqueue;
+	if (rc == 0) {
 		sprintf(logbuf, msg_init_substate, get_job_substate(pjob));
 		(void) strcat(logbuf, msg_init_queued);
 		(void) strcat(logbuf, pjob->ji_qs.ji_queue);

@@ -1,5 +1,10 @@
 # Release history
 
+## 26.12.02-1 (development)
+
+* Measure startup job recovery phases and aggregate resolver calls.
+* Preserve recovery behavior, history retention and the datastore schema.
+
 ## 26.12.01-4.hardened.el8 and 26.12.01-4.compat.el8
 
 * Label the RPM Release, SRPM and ZIP with the build profile.
