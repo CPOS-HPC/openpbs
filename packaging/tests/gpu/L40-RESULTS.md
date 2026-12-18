@@ -54,4 +54,5 @@ by PBS for each job. The tests cover device access for new file opens,
 not previously opened descriptors, privileged processes, IPC, MIG,
 peer-to-peer DMA, or complete tenant isolation. The v2 inventory parser
 recognized the same two physical UUIDs and device numbers in a read-only
-check. Device enforcement on physical hardware under v2 remains untested.
+check. Subsequent [hybrid tests](hybrid/README.md#physical-lifecycle-results)
+exercised v2 device enforcement on the same hardware.

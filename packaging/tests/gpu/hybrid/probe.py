@@ -30,7 +30,7 @@ def legacy():
     return sorted(x for x in rows if not x.startswith('0::'))
 
 
-def cuda():
+def cuda(pulse=None):
     # Always exec a fresh interpreter so CUDA cannot cache an earlier mask.
     lib = ct.CDLL('libcuda.so.1')
     def call(fn, *args):
@@ -74,10 +74,15 @@ ret;
         call('cuModuleLoadData', ct.byref(module), ct.c_char_p(ptx))
         call('cuModuleGetFunction', ct.byref(fn), module, b'plusone')
         params = (ct.c_void_p * 1)(ct.addressof(ptr))
-        call('cuLaunchKernel', fn, 1, 1, 1, 1, 1, 1, 0, None, params, None)
-        call('cuCtxSynchronize')
-        call('cuMemcpyDtoH_v2', ct.byref(result), ptr, ct.c_size_t(4))
-        check(result.value == 42, 'Wrong CUDA result')
+        expected = 41
+        while True:
+            call('cuLaunchKernel', fn, 1, 1, 1, 1, 1, 1, 0, None, params, None)
+            call('cuCtxSynchronize')
+            call('cuMemcpyDtoH_v2', ct.byref(result), ptr, ct.c_size_t(4))
+            expected += 1
+            check(result.value == expected, 'Wrong CUDA result')
+            if pulse is None or not pulse(expected):
+                break
         if os.getenv('OVERLAP'):
             barrier(os.environ['OVERLAP'])
         call('cuMemFree_v2', ptr)
@@ -125,7 +130,12 @@ def worker(role, nonce, vm):
     if role not in ('baseline', 'control'):
         ident = join(role, nonce)
         check(legacy() == before, 'v1 controller changed')
-    allowed = ROLES[role]
+    exercise(ROLES[role], role, vm)
+    check(legacy() == before, 'v1 changed during test')
+    print('PASS', role, 'grants', ROLES[role], 'program', ident, flush=True)
+
+
+def exercise(allowed, role, vm):
     held = []
     for i in range(2):
         path = '/dev/ttyS%d' % (2 + i) if vm else '/dev/nvidia%d' % i
@@ -164,8 +174,6 @@ def worker(role, nonce, vm):
                 check(sorted(ids) == sorted(grants), 'Assigned CUDA UUIDs missing')
             if mode == 'foreign':
                 check(not ids, 'Foreign UUID visible')
-    check(legacy() == before, 'v1 changed during test')
-    print('PASS', role, 'grants', allowed, 'program', ident, flush=True)
 
 
 def run(nonce, vm):
