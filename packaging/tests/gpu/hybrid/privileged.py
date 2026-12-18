@@ -15,7 +15,7 @@ import time
 import types
 
 # Pin the exact 26.12.05 hook tested in this experiment.
-HOOK_SHA256 = '914077095263ef27570d541ca96fcd161d6315c241c70a4d8d79f666c3a399a0'
+HOOK_SHA256 = 'bedea340febdd723ff8a52bf36fa9e803e1452fb269617b275ec21064166a5b2'
 V1 = Path('/sys/fs/cgroup/devices/pbs_jobs.service/jobid')
 ROLES = ('deny', 'left', 'right', 'both', 'reuse')
 CLEAN = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C'}

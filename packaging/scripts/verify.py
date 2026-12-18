@@ -100,7 +100,7 @@ def inspect(role, data):
         expected = role == 'server' or (role == 'execution' and tool == 'pbs_mom')
         require(('/opt/pbs/sbin/'+tool in files) == expected, 'Incorrect placement '+tool)
     for hook in ('pbs_cgroups', 'pbs_cgroups_v2'):
-        for suffix in ('.HK', '.PY'):
+        for suffix in ('.HK', '.PY', '.CF'):
             path = '/opt/pbs/lib/python/altair/pbs_hooks/' + hook + suffix
             require((path in files) == (role == 'server'), 'Incorrect hook placement '+path)
     unit = '/usr/lib/systemd/system/pbs.service'

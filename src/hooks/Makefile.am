@@ -46,4 +46,5 @@ dist_pbshooks_DATA = \
 	cgroups/pbs_cgroups.PY \
 	cgroups/pbs_cgroups.CF \
 	cgroups/pbs_cgroups_v2.HK \
+	cgroups/pbs_cgroups_v2.CF \
 	cgroups/pbs_cgroups_v2.PY

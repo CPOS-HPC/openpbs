@@ -1,0 +1,24 @@
+{
+    "enabled": true,
+    "exclude_hosts": [],
+    "exclude_vntypes": ["no_cgroups"],
+    "run_only_on_hosts": [],
+    "periodic_resc_update": true,
+    "publish_resources": false,
+    "online_offlined_nodes": false,
+    "vnode_per_numa_node": false,
+    "use_hyperthreads": true,
+    "ncpus_are_cores": false,
+    "discover_gpus": false,
+    "manage_rlimit_as": true,
+    "placement_type": "load_balanced",
+    "cgroup": {
+        "cpu": {"enabled": true, "enforce_per_period_quota": true, "cfs_period_us": 100000},
+        "cpuacct": {"enabled": true},
+        "cpuset": {"enabled": true, "exclude_cpus": [], "mem_fences": false},
+        "devices": {"enabled": false, "allow": []},
+        "memory": {"enabled": true, "enforce_default": true, "default": "0B"},
+        "memsw": {"enabled": false, "manage_cgswap": false},
+        "hugetlb": {"enabled": false}
+    }
+}

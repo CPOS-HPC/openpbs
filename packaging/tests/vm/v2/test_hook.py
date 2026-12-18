@@ -103,16 +103,18 @@ class V2(unittest.TestCase):
         event = SimpleNamespace(job=job, pid=456, type=self.pbs.EXECJOB_LAUNCH)
         target = self.root / 'job-2.server'
         attach = Mock()
+        plan = dict(cpus=1, memory=4096, gpus=0, mics=0, nodes={})
         with patch.dict(self.hook['dispatch'].__globals__,
                         attach=attach, gpu_inventory=Mock(return_value=None),
-                        allocation=Mock(return_value=(1, 4096, 0))), \
+                        session_pids=Mock(return_value=[456]),
+                        job_plan=Mock(return_value=plan)), \
                 patch('os.getppid', return_value=123):
             self.hook['dispatch'](event)
-            attach.assert_called_once_with(target, 123, 1, 4096)
+            attach.assert_called_once_with(target, 123, 1, 4096, plan)
             attach.reset_mock()
             event.type = self.pbs.EXECJOB_ATTACH
             self.hook['dispatch'](event)
-            attach.assert_called_once_with(target, 456, 1, 4096)
+            attach.assert_called_once_with(target, 456, 1, 4096, plan)
             event.type = self.pbs.EXECJOB_RESIZE
             with self.assertRaisesRegex(ValueError, 'resize'):
                 self.hook['dispatch'](event)

@@ -197,3 +197,56 @@ to preserve multiple UUIDs in a single environment value. A basic guest
 job queued before the node was ready and finished after a fresh scheduling
 cycle. These results do not establish NVIDIA driver or CUDA operation
 under cgroups v2.
+
+## Development parity suite
+
+Run `python3 -B -m unittest discover packaging/tests/vm/v2` for offline
+coverage, including the event comparison with v1, both shipped JSON
+examples, resource defaults, NUMA and SMT placement, resize rollback,
+accounting, orphan handling and synthetic MIC and MIG inventory.
+
+Use the isolated two-vCPU Rocky 8.10 guest above with no external network
+or GPUs and the two serial backends. Use the [updated event list and
+configuration](../../../docs/CGROUPS-V2.md) and set the periodic frequency
+to 15 seconds **in the guest only**. Copy jobs.py, devices.py, parity.py
+and resize.py into /root, and the development hook into /root/new.PY.
+Run the following in the guest after the PY and CF have reached the MoM.
+The device test needs the ngpus resource configured as above.
+
+```bash
+cd /root
+qmgr -c 'set hook pbs_cgroups_v2 freq=15'
+python3 -Bu jobs.py
+python3 -Bu parity.py
+python3 -Bu devices.py
+python3 -Bu resize.py
+```
+
+The last test dispatches synthetic resize events into the same hook with
+a live worker and a separate test subtree. It does not ask a production
+scheduler to change an allocation. The tests temporarily replace hook
+configuration and use only disposable guests.
+
+The Rocky 8.10 unified guest ran the development source imported into
+26.12.04 EL8 PBS userspace. The following checks passed with SELinux
+enforcing. The VM used virtual serial devices in place of NVIDIA cards.
+
+| Check | Result |
+| --- | --- |
+| Concurrent jobs, rerun and deletion | Separate cpusets, unchanged neighbor and no residual groups |
+| 16 / 128 / 16 MiB with 64 MiB hard limit | 0 / 137 with oom_kill / 0 |
+| Missing memory without a default | System hold |
+| Configured defaults | 96 MiB and 80000 / 100000 CPU quota |
+| Suspend and resume | Unchanged session and group inode |
+| Job-owner pbs_attach | New session joined the correct job leaf |
+| Single-NUMA vnode | Job placed on pbs-lab[0], effective memory node 0 |
+| Periodic reconciliation | Empty orphan removed, active job preserved |
+| Device policy | 0, 2 and two concurrent single-device grants, rerun and cleanup |
+| In-place resize | 1 / 2 / 1 CPUs, 64 / 96 / 64 MiB, overlapping request refused |
+
+A separate startup configuration with publication enabled and 128 MiB
+reserved reduced 3753644 KiB to 3622572 KiB. The delegated parent read
+3709513728 bytes. With memsw enabled, a 128 MiB pvmem limit reached
+RLIMIT_AS. A read-only rule for ttyS2 permitted reads, denied read/write
+opens and kept ttyS3 inaccessible. These checks used zero swap. They
+do not qualify swap pressure, other kernels or new RPMs.
