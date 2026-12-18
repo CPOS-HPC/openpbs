@@ -40,12 +40,18 @@
 PBS_DIR=$(readlink -f $0 | awk -F'/ci/' '{print $1}')
 cd ${PBS_DIR}
 
+[ -f /sys/fs/selinux/enforce ] && echo 0 > /sys/fs/selinux/enforce
 yum clean all
 yum -y update
 yum -y install yum-utils epel-release rpmdevtools libasan llvm
+dnf config-manager --set-enabled crb
 rpmdev-setuptree
-yum -y install python3-pip sudo which net-tools man-db time.x86_64
+yum -y install python3-pip sudo which net-tools man-db time.x86_64 procps
 yum-builddep -y ./*.spec
+yum -y install cmake3 git
+rm -rf cJSON
+git clone https://github.com/DaveGamble/cJSON.git
+cd cJSON; mkdir build; cd build; cmake3 .. -DCMAKE_INSTALL_PREFIX=/usr; make; make install; cd ../../
 ./autogen.sh
 rm -rf target-sanitize
 mkdir -p target-sanitize
@@ -64,4 +70,9 @@ set +e
 set -e
 pbs_config --make-ug
 cd /opt/ptl/tests/
+# Ignore address sanitizer link order because of
+# importing pbs python modules (like pbs and pbs_ifl) in ptl.
+# The problem is that original Python bin is not compiled with ASAN.
+# This will not affect pbs service as it has its own env.
+export ASAN_OPTIONS=verify_asan_link_order=0
 pbs_benchpress --tags=smoke

@@ -108,6 +108,7 @@ extern void unset_job_history_duration(void);
 extern void unset_max_job_sequence_id(void);
 extern void force_qsub_daemons_update(void);
 extern void unset_node_fail_requeue(void);
+extern void unset_resend_term_delay(void);
 extern pbs_sched *sched_alloc(char *sched_name);
 extern void sched_free(pbs_sched *psched);
 extern int sched_delete(pbs_sched *psched);
@@ -167,9 +168,7 @@ struct pul_store {
  * @retval	FALSE	- No Admin-privilege
  */
 int
-is_local_root(user, host)
-char *user;
-char *host;
+is_local_root(char *user, char *host)
 {
 	/* Similar method used in svr_get_privilege() */
 	if (strcmp(user, PBS_DEFAULT_ADMIN) == 0) {
@@ -201,6 +200,20 @@ char *host;
 		if (is_local != 0)
 			return (TRUE);
 	}
+#if defined(PBS_SECURITY) && (PBS_SECURITY == KRB5)
+	char *privil_auth_user = pbs_conf.pbs_privileged_auth_user ? pbs_conf.pbs_privileged_auth_user : NULL;
+	char uh[PBS_MAXUSER + PBS_MAXHOSTNAME + 2];
+	if (privil_auth_user &&
+	    is_string_in_arr(pbs_conf.supported_auth_methods, AUTH_GSS_NAME)) {
+		strcpy(uh, user);
+		strcat(uh, "@");
+		strcat(uh, host);
+
+		if (strcmp(uh, privil_auth_user) == 0) {
+			return (TRUE);
+		}
+	}
+#endif
 	return (FALSE);
 }
 
@@ -853,6 +866,8 @@ mgr_set_attr2(attribute *pattr, void *pidx, attribute_def *pdef, int limit, svra
 	free(new);
 	free(pre_copy);
 	attr_atomic_kill(attr_save, pdef, limit);
+	if (pdef->at_parent == PARENT_TYPE_NODE)
+		((pbsnode *)parent)->nd_modified = 1;
 	return (PBSE_NONE);
 }
 
@@ -1114,7 +1129,7 @@ mgr_unset_attr(attribute *pattr, void *pidx, attribute_def *pdef, int limit, svr
  */
 
 void
-	mgr_queue_create(preq) struct batch_request *preq;
+	mgr_queue_create(struct batch_request *preq)
 {
 	int bad;
 	char *badattr;
@@ -1468,6 +1483,9 @@ mgr_server_unset(struct batch_request *preq, conn_t *conn)
 				      ATTR_nodefailrq) == 0) {
 			unset_node_fail_requeue();
 		} else if (strcasecmp(plist->al_name,
+				      ATTR_resendtermdelay) == 0) {
+			unset_resend_term_delay();
+		} else if (strcasecmp(plist->al_name,
 				      ATTR_jobscript_max_size) == 0) {
 			unset_jobscript_max_size();
 		} else if (strcasecmp(plist->al_name,
@@ -1562,8 +1580,11 @@ mgr_server_unset(struct batch_request *preq, conn_t *conn)
 					}
 					free_svrattrl(tm_list);
 				}
-			} else if (strcasecmp(plist->al_name, ATTR_scheduling) == 0)
+			} else if (strcasecmp(plist->al_name, ATTR_scheduling) == 0) {
 				set_sattr_l_slim(SVR_ATR_scheduling, 1, SET);
+			} else if (strcasecmp(plist->al_name, ATTR_clearesten) == 0) {
+				set_sattr_l_slim(SVR_ATR_clear_est_enable, 0, SET);
+			}
 		}
 		svr_save_db(&server);
 		log_eventf(PBSEVENT_ADMIN, PBS_EVENTCLASS_SERVER, LOG_INFO,
@@ -2014,10 +2035,8 @@ mgr_node_set(struct batch_request *preq)
 			req_reject(PBSE_UNKNODE, 0, preq);
 			return;
 		}
-	} else {
-		/* Else one and only one vnode */
+	} else /* Else one and only one vnode */
 		pnode = find_nodebyname(nodename);
-	}
 
 	if (pnode == NULL) {
 		req_reject(PBSE_UNKNODE, 0, preq);
@@ -2072,12 +2091,12 @@ mgr_node_set(struct batch_request *preq)
 				rc = 0;
 				if (j == 0) {
 					plist = (svrattrl *) GET_NEXT(unsetlist);
-					rc = mgr_unset_attr(pnode->nd_attr, node_attr_idx, node_attr_def, ND_ATR_LAST, plist,
-							    preq->rq_perm, &bad, (void *) pnode, PARENT_TYPE_NODE, INDIRECT_RES_CHECK);
+					if (plist)
+						rc = mgr_unset_attr(pnode->nd_attr, node_attr_idx, node_attr_def, ND_ATR_LAST, plist, preq->rq_perm, &bad, (void *) pnode, PARENT_TYPE_NODE, INDIRECT_RES_CHECK);
 				} else {
 					plist = (svrattrl *) GET_NEXT(setlist);
-					rc = mgr_set_attr(pnode->nd_attr, node_attr_idx, node_attr_def, ND_ATR_LAST, plist,
-							  preq->rq_perm | ATR_PERM_ALLOW_INDIRECT, &bad, (void *) pnode, ATR_ACTION_ALTER);
+					if (plist)
+						rc = mgr_set_attr(pnode->nd_attr, node_attr_idx, node_attr_def, ND_ATR_LAST, plist, preq->rq_perm | ATR_PERM_ALLOW_INDIRECT, &bad, (void *) pnode, ATR_ACTION_ALTER);
 				}
 				if (rc != 0) {
 					if (numnodes > 1) {
@@ -2124,13 +2143,14 @@ mgr_node_set(struct batch_request *preq)
 						free_attrlist(&setlist);
 						return;
 					}
-				} else { /*modifications succeed for this node*/
+				} else if (plist) { /*modifications succeed for this node*/
 					warnings_update(WARN_ngrp, warn_nodes, &warn_idx, pnode);
 
 					if ((pnode->nd_nsnfree == 0) && (pnode->nd_state == 0))
 						set_vnode_state(pnode, INUSE_JOB, Nd_State_Or);
 
 					mgr_log_attr(msg_man_set, GET_NEXT(preq->rq_ind.rq_manager.rq_attr), PBS_EVENTCLASS_NODE, pnode->nd_name, NULL);
+					pnode->nd_modified = 1;
 				}
 			}
 		}
@@ -2162,9 +2182,8 @@ mgr_node_set(struct batch_request *preq)
 					}
 				}
 			}
-			if (update_mom_only) {
+			if (update_mom_only)
 				break; /* all done */
-			}
 		} else {
 			if (++i == svr_totnodes)
 				break;	      /* all done */
@@ -2435,9 +2454,8 @@ mgr_node_unset(struct batch_request *preq)
 				patr = get_nattr(pnode, ND_ATR_ResourceAvail);
 				prd = &svr_resc_def[RESC_NCPUS];
 				prc = find_resc_entry(patr, prd);
-				if (prc == NULL) {
+				if (prc == NULL)
 					prc = add_resource_entry(patr, prd);
-				}
 				if (!is_attr_set(&prc->rs_value)) {
 					prc->rs_value.at_val.at_long = pnode->nd_ncpus;
 					prc->rs_value.at_flags |= ATR_VFLAG_DEFLT | ATR_SET_MOD_MCACHE;
@@ -2459,6 +2477,7 @@ mgr_node_unset(struct batch_request *preq)
 					}
 				}
 
+				pnode->nd_modified = 1;
 				mgr_log_attr(msg_man_set, plist, PBS_EVENTCLASS_NODE, pnode->nd_name, NULL);
 			}
 		}
@@ -3008,6 +3027,7 @@ create_pbs_node2(char *objname, svrattrl *plist, int perms, int *bad, struct pbs
 		}
 	}
 
+	pnode->nd_modified = 1;
 	if (rtnpnode != NULL)
 		*rtnpnode = pnode;
 	return (ret); /*create completely successful*/
@@ -3112,7 +3132,7 @@ mgr_sched_delete(struct batch_request *preq)
  */
 
 static void
-	mgr_node_delete(preq) struct batch_request *preq;
+	mgr_node_delete(struct batch_request *preq)
 {
 	int numnodes = 1;
 	struct pbsnode *pnode;
@@ -3592,7 +3612,7 @@ check_resource_set_on_jobs_or_resvs(struct batch_request *preq, resource_def *pr
  * 		helper function to send/update resourcedef file.
  */
 static void
-timed_send_rescdef()
+timed_send_rescdef(struct work_task *pwt)
 {
 	send_rescdef(1); /* forcing with 1 to avoid failures due to intermittent file stamp race issues */
 	rescdef_wt_g = NULL;

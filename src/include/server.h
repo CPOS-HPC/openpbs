@@ -151,6 +151,9 @@ extern long resv_retry_time;
 #define SOFT_WALLTIME "soft_walltime"
 #define MCAST_WAIT_TM 2
 
+
+#define ESTIMATED_DELAY_NODES_UP 60 /* delay reservation reconf at boot until nodes expected up */
+
 /*
  * Server failover role
  */
@@ -180,6 +183,9 @@ extern int have_licensed_nodes(void);
 extern void unlicense_nodes(void);
 extern void set_sched_default(pbs_sched *, int from_scheduler);
 extern void memory_debug_log(struct work_task *ptask);
+
+extern pbs_list_head *fetch_sched_deferred_request(pbs_sched *psched, bool create);
+extern void clear_sched_deferred_request(pbs_sched *psched);
 
 attribute *get_sattr(int attr_idx);
 char *get_sattr_str(int attr_idx);

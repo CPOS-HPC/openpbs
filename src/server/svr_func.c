@@ -95,6 +95,7 @@
 
 extern struct python_interpreter_data svr_interp_data;
 extern pbs_list_head svr_runjob_hooks;
+extern pbs_list_head svr_deferred_req;
 
 extern time_t time_now;
 extern char *resc_in_err;
@@ -960,6 +961,70 @@ unset_node_fail_requeue(void)
 		  LOG_NOTICE, msg_daemonname, log_buffer);
 }
 
+/*
+ *
+ * @brief
+ *	Set resend_term_delay attribute.
+ *
+ * @par Functionality:
+ *	This function sets the resend_term_delay server attribute.
+ *	resend_term_delay can not be < 0 and > 1800.
+ *
+ * @param[in]	pattr	-	ptr to attribute
+ * @param[in]	pobject	-	pointer to some parent object.(required but unused here)
+ * @param[in]	actmode	-	the action to take (e.g. ATR_ACTION_ALTER)
+ *
+ * @return	int
+ * @retval	PBSE_NONE
+ *
+ */
+int
+set_resend_term_delay(attribute *pattr, void *pobject, int actmode)
+{
+	if (actmode == ATR_ACTION_FREE)
+		return (PBSE_NONE);
+
+	if ((actmode == ATR_ACTION_ALTER) ||
+	    (actmode == ATR_ACTION_RECOV)) {
+
+		if (pattr->at_val.at_long >= 0 && pattr->at_val.at_long <= 1800) {
+			set_sattr_l_slim(SVR_ATR_ResendTermDelay, pattr->at_val.at_long, SET);
+		} else {
+			return (PBSE_BADATVAL);
+		}
+		log_eventf(PBSEVENT_ADMIN, PBS_EVENTCLASS_SERVER,
+			LOG_NOTICE, msg_daemonname, "resend_term_delay value changed to %ld",
+			pattr->at_val.at_long);
+	}
+
+	return (PBSE_NONE);
+}
+
+/*
+ *
+ * @brief
+ *	Unset resend_term_delay attribute.
+ *
+ * @par Functionality:
+ *	This function unsets the resend_term_delay server attribute
+ *	by reverting it back to it's default value.
+ *
+ * @param[in]	void
+ *
+ * @return	void
+ *
+ */
+void
+unset_resend_term_delay(void)
+{
+	set_sattr_l_slim(SVR_ATR_ResendTermDelay,
+		PBS_RESEND_TERM_DELAY_DEFAULT, SET);
+	log_eventf(PBSEVENT_ADMIN, PBS_EVENTCLASS_SERVER,
+		LOG_NOTICE, msg_daemonname,
+		"resend_term_delay reverting back to default val %ld",
+		PBS_RESEND_TERM_DELAY_DEFAULT);
+}
+
 /**
  * @brief
  *		set_license_min - action function for the pbs_license_min server
@@ -1792,10 +1857,7 @@ action_entlim_res(attribute *pattr, void *pobject, int actmode)
  * @retval	PBSE_MIXENTLIMS	: here is a new style entlim limit set
  */
 int
-check_no_entlim(pattr, pobject, actmode)
-attribute *pattr;
-void *pobject;
-int actmode;
+check_no_entlim(attribute *pattr, void *pobject, int actmode)
 {
 	int i;
 	pbs_queue *pq;
@@ -6800,4 +6862,118 @@ memory_debug_log(struct work_task *ptask)
 		free(buf);
 	}
 #endif /* malloc_info */
+}
+
+/**
+ * @brief
+ *		Get list of deferred requests for a particular scheduler.
+ * 		If the list does not exist yet and the 'create' is TRUE,
+ * 		then create the list.
+ *
+ * @param[in]	psched	-	scheduler structure to identify list of deferred requests.
+ * @param[in]	create	-	boolean - if true, create non-existing list
+ *
+ * @return	List of deferred requests for the particular scheduler
+ * @retval	NULL	: list not found or not created
+ * @retval	pbs_list_head*	: list of scheduler deferred requests.
+ */
+pbs_list_head *
+fetch_sched_deferred_request(pbs_sched *psched, bool create)
+{
+	struct sched_deferred_request *psdefr;
+
+	for (psdefr = (struct sched_deferred_request *) GET_NEXT(svr_deferred_req);
+	     psdefr;
+	     psdefr = (struct sched_deferred_request *) GET_NEXT(psdefr->sdr_link)) {
+		if (psdefr->sdr_psched == psched)
+			break;
+	}
+
+	if (psdefr) {
+		return &psdefr->sdr_deferred_req;
+	}
+
+	if (create == FALSE) {
+		return NULL;
+	}
+
+	psdefr = (struct sched_deferred_request *) malloc(sizeof(struct sched_deferred_request));
+	if (psdefr == NULL) {
+		log_err(-1, __func__, "Failed to allocate memory.");
+		return NULL;
+	}
+	CLEAR_LINK(psdefr->sdr_link);
+	CLEAR_HEAD(psdefr->sdr_deferred_req);
+	psdefr->sdr_psched = psched;
+	append_link(&svr_deferred_req, &psdefr->sdr_link, psdefr);
+
+	return &psdefr->sdr_deferred_req;
+}
+
+/**
+ * @brief
+ *		Remove list of deferred requests for a particular scheduler
+ *		if the list is empty.
+ *
+ * @param[in]	psched	-	scheduler structure to identify list of deferred requests.
+ *
+ */
+void
+clear_sched_deferred_request(pbs_sched *psched)
+{
+	struct sched_deferred_request *psdefr;
+
+	for (psdefr = (struct sched_deferred_request *) GET_NEXT(svr_deferred_req);
+	     psdefr;
+	     psdefr = (struct sched_deferred_request *) GET_NEXT(psdefr->sdr_link)) {
+		if (psdefr->sdr_psched == psched)
+			break;
+	}
+
+	if (psdefr && GET_NEXT(psdefr->sdr_deferred_req) == NULL) {
+		/* no more requests in psdefr->sdr_deferred_req
+		 * lets remove the scheduler related list
+		 */
+		delete_link(&psdefr->sdr_link);
+		free(psdefr);
+	}
+}
+
+/**
+ * @brief
+ * 		action_clear_topjob_estimates - action routine for the server's
+ * 		"clear_topjob_estimates_enable" attribute.
+ *
+ * @param[in]	pattr	-	pointer to attribute structure
+ * @param[in]	pobj	-	not used
+ * @param[in]	actmode	-	action mode
+ *
+ * @return	int
+ * @retval	zero	: success
+ * @retval	nonzero	: failure
+ */
+int
+action_clear_topjob_estimates(attribute *pattr, void *pobj, int actmode)
+{
+	if (actmode == ATR_ACTION_NEW ||
+	    actmode == ATR_ACTION_ALTER) {
+
+		if (is_attr_set(pattr) && pattr->at_val.at_long) {
+			job *pjob = (job *) GET_NEXT(svr_alljobs);
+			for (; pjob; pjob = (job *) GET_NEXT(pjob->ji_alljobs)) {
+				if (check_job_substate(pjob, JOB_SUBSTATE_FINISHED)) {
+					continue;
+				}
+
+				if (get_jattr_long(pjob, JOB_ATR_topjob)) {
+					continue;
+				}
+
+				if (is_jattr_set(pjob, JOB_ATR_estimated)) {
+					clear_jattr(pjob, JOB_ATR_estimated);
+				}
+			}
+		}
+	}
+	return PBSE_NONE;
 }

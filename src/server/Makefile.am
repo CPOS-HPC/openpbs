@@ -51,6 +51,7 @@ pbs_server_bin_CPPFLAGS = \
 	@KRB5_CFLAGS@
 
 pbs_server_bin_LDADD = \
+	$(top_builddir)/src/lib/Libpbs/libpbs.la \
 	$(top_builddir)/src/lib/Libtpp/libtpp.a \
 	$(top_builddir)/src/lib/Libattr/libattr.a \
 	$(top_builddir)/src/lib/Libutil/libutil.a \
@@ -60,16 +61,15 @@ pbs_server_bin_LDADD = \
 	$(top_builddir)/src/lib/Libsite/libsite.a \
 	$(top_builddir)/src/lib/Libpython/libpbspython_svr.a \
 	$(top_builddir)/src/lib/Libdb/libpbsdb.la \
-	$(top_builddir)/src/lib/Libpbs/libpbs.la \
 	$(top_builddir)/src/lib/Liblicensing/liblicensing.la \
+	@KRB5_LIBS@ \
 	@expat_lib@ \
 	@libz_lib@ \
 	@libical_lib@ \
 	@PYTHON_LDFLAGS@ \
 	@PYTHON_LIBS@ \
 	-lssl \
-	-lcrypto \
-	@KRB5_LIBS@
+	-lcrypto
 
 pbs_server_bin_SOURCES = \
 	accounting.c \
@@ -147,10 +147,10 @@ pbs_comm_CPPFLAGS = \
 	@KRB5_CFLAGS@
 
 pbs_comm_LDADD = \
+	$(top_builddir)/src/lib/Libpbs/libpbs.la \
 	$(top_builddir)/src/lib/Libtpp/libtpp.a \
 	$(top_builddir)/src/lib/Liblog/liblog.a \
 	$(top_builddir)/src/lib/Libutil/libutil.a \
-	$(top_builddir)/src/lib/Libpbs/libpbs.la \
 	-lpthread \
 	@libz_lib@ \
 	@socket_lib@ \

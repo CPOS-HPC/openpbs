@@ -224,7 +224,7 @@ proc_get_btime(void)
 			if (fscanf(fp, "%*[^\n]%*c") == EOF) 
 				log_errf(-1, __func__, "fscanf failed. ERR : %s", strerror(errno));				
 		} else {
-			if (fscanf(fp, "%u", &linux_time)) 
+			if (fscanf(fp, "%u", &linux_time) == EOF) 
 				log_errf(-1, __func__, "fscanf failed. ERR : %s", strerror(errno));				
 			fclose(fp);
 			return;
@@ -512,6 +512,13 @@ cput_sum(job *pjob)
 
 			/* is this process part of the task? */
 			if (ptask->ti_qs.ti_sid != ps->session)
+				continue;
+
+			/*
+			 * is the owner of this process the job owner?
+			 * prevents random PID matches after reboot/restart
+			 */
+			if (ps->uid != pjob->ji_qs.ji_un.ji_momt.ji_exuid)
 				continue;
 
 			nps++;
@@ -2191,7 +2198,7 @@ procflagsfmt(char *release)
 	char rfseparator_dot = '.';
 	char rfseparator_dash = '-';
 	int nseparators_seen = 0;
-	int major, minor, micro, ver;
+	int major, minor = 0, micro, ver;
 	static char before[] = "%lu";
 	static char after[] = "%u";
 

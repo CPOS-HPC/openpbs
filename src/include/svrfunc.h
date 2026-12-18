@@ -311,7 +311,7 @@ extern int svr_connect(pbs_net_t, unsigned int, void (*)(int), enum conn_type, i
 #ifdef _WORK_TASK_H
 extern void release_req(struct work_task *);
 #ifdef _BATCH_REQUEST_H
-extern int issue_Drequest(int, struct batch_request *, void (*)(), struct work_task **, int);
+extern int issue_Drequest(int, struct batch_request *, void (*)(struct work_task *), struct work_task **, int);
 #endif /* _BATCH_REQUEST_H */
 #endif /* _WORK_TASK_H */
 
@@ -352,6 +352,12 @@ struct deferred_request {
 	char dr_id[PBS_MAXSVRJOBID + 1];
 	struct batch_request *dr_preq;
 	int dr_sent; /* sent to Scheduler */
+};
+
+struct sched_deferred_request {
+	pbs_list_link sdr_link;
+	pbs_list_head sdr_deferred_req; /* list of deferred requests of the scheduler */
+	pbs_sched *sdr_psched; /* Scheduler */
 };
 
 #endif /* _LIST_LINK_H */

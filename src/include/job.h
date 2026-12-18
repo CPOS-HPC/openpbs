@@ -995,6 +995,7 @@ extern char *lookup_variable(void *, int, char *);
 extern void issue_track(job *);
 extern void issue_delete(job *);
 extern int job_abt(job *, char *);
+extern int job_delete_attr(job *, int);
 extern job *job_alloc(void);
 extern void job_free(job *);
 extern int modify_job_attr(job *, svrattrl *, int, int *);
@@ -1046,6 +1047,7 @@ void free_jattr(job *pjob, int attr_idx);
 void mark_jattr_not_set(job *pjob, int attr_idx);
 void mark_jattr_set(job *pjob, int attr_idx);
 attribute *get_jattr(const job *pjob, int attr_idx);
+void clear_jattr(job *pjob, int attr_idx);
 
 /*
  *	The filesystem related recovery/save routines are renamed
@@ -1090,7 +1092,7 @@ extern int svr_chk_ownerResv(struct batch_request *, resc_resv *);
 #endif /* _BATCH_REQUEST_H */
 
 #ifdef _QUEUE_H
-extern int svr_chkque(job *, pbs_queue *, char *, int mtype);
+extern int svr_chkque(job *, pbs_queue *, char *, char *, int mtype);
 extern int default_router(job *, pbs_queue *, long);
 extern int site_alt_router(job *, pbs_queue *, long);
 extern int site_acl_check(job *, pbs_queue *);
@@ -1098,6 +1100,7 @@ extern int site_acl_check(job *, pbs_queue *);
 
 #ifdef _WORK_TASK_H
 extern int issue_signal(job *, char *, void (*)(struct work_task *), void *);
+extern int delayed_issue_signal(job *pjob, char *signame, void (*func)(struct work_task *), void *extra, int delay);
 extern void on_job_exit(struct work_task *);
 #endif /* _WORK_TASK_H */
 
@@ -1112,6 +1115,7 @@ extern int get_used_wall(job *);
 extern int get_used_cput(job *);
 extern int get_cput(job *);
 extern void remove_deleted_resvs(void);
+extern void degrade_corrupted_confirmed_resvs(void);
 extern int pbsd_init_job(job *pjob, int type);
 
 extern void del_job_related_file(job *pjob, char *fsuffix);

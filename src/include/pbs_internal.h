@@ -175,6 +175,9 @@ extern "C" {
 /* Default value of Node fail requeue (ATTR_nodefailrq)*/
 #define PBS_NODE_FAIL_REQUEUE_DEFAULT 310
 
+/* Default value of resend_term_delay (ATTR_resendtermdelay)*/
+#define PBS_RESEND_TERM_DELAY_DEFAULT 5
+
 /* Default value of preempt_queue_prio */
 #define PBS_PREEMPT_QUEUE_PRIO_DEFAULT 150
 
@@ -201,8 +204,11 @@ struct pbs_config
 	unsigned start_comm:1; 		/* should the comm daemon be started */
 	unsigned locallog:1;			/* do local logging */
 	char **supported_auth_methods;		/* supported auth methods on server */
+	char **auth_service_users;		/* recognised service users */
 	char encrypt_method[MAXAUTHNAME + 1];	/* auth method to used for encrypt/decrypt data */
 	char auth_method[MAXAUTHNAME + 1];	/* default auth_method to used by client */
+	char interactive_auth_method[MAXAUTHNAME + 1];	/* auth_method used in interactive qsub sessions */
+	char interactive_encrypt_method[MAXAUTHNAME + 1];	/* encrypt_method used in interactive qsub sessions */
 	unsigned int sched_modify_event:1;	/* whether to trigger modifyjob hook event or not */
 	unsigned syslogfac;		        /* syslog facility */
 	unsigned syslogsvr;			/* min priority to log to syslog */
@@ -216,7 +222,8 @@ struct pbs_config
 	char *pbs_exec_path;			/* path to the pbs exec dir */
 	char *pbs_server_name;		/* name of PBS Server, usually hostname of host on which PBS server is executing */
 	char *cp_path;			/* path to local copy function */
-	char *scp_path;			/* path to ssh */
+	char *scp_path;			/* path to scp, overriding the default (OS-dependent) one */
+	char *scp_args;			/* arguments for scp, overriding the default (OS-dependent) ones */
 	char *rcp_path;			/* path to pbs_rsh */
 	char *pbs_demux_path;			/* path to pbs demux */
 	char *pbs_environment;		/* path to pbs_environment file */
@@ -245,6 +252,8 @@ struct pbs_config
 	unsigned int pbs_sched_threads;	/* number of threads for scheduler */
 	char *pbs_daemon_service_user; /* user the scheduler runs as */
 	char *pbs_daemon_service_auth_user; /* auth user the scheduler runs as */
+	char *pbs_privileged_auth_user; /* auth user with admin access */
+	char *pbs_gss_user_creds_bin; /* path to user credentials program */
 	char current_user[PBS_MAXUSER+1]; /* current running user */
 #ifdef WIN32
 	char *pbs_conf_remote_viewer; /* Remote viewer client executable for PBS GUI jobs, along with launch options */
@@ -291,7 +300,8 @@ extern struct pbs_config pbs_conf;
 #define PBS_CONF_INSTALL_MODE    "PBS_INSTALL_MODE" /* PBS installation mode */
 #define PBS_CONF_RCP		"PBS_RCP"
 #define PBS_CONF_CP		"PBS_CP"
-#define PBS_CONF_SCP		"PBS_SCP"		      /* path to ssh */
+#define PBS_CONF_SCP		"PBS_SCP"		      /* path to scp */
+#define PBS_CONF_SCP_ARGS	"PBS_SCP_ARGS"		      /* args for scp */
 #define PBS_CONF_ENVIRONMENT    "PBS_ENVIRONMENT" /* path to pbs_environment */
 #define PBS_CONF_PRIMARY	"PBS_PRIMARY"  /* Primary Server in failover */
 #define PBS_CONF_SECONDARY	"PBS_SECONDARY"	/* Secondary Server failover */
@@ -303,15 +313,20 @@ extern struct pbs_config pbs_conf;
 #define PBS_CONF_OUTPUT_HOST_NAME "PBS_OUTPUT_HOST_NAME"
 #define PBS_CONF_SMTP_SERVER_NAME "PBS_SMTP_SERVER_NAME" /* Name of SMTP Host to send mail to */
 #define PBS_CONF_TMPDIR		"PBS_TMPDIR"     /* temporary file directory */
+#define PBS_CONF_INTERACTIVE_AUTH_METHOD	"PBS_INTERACTIVE_AUTH_METHOD"	/* Authentication method used in qsub interactive */
+#define PBS_CONF_INTERACTIVE_ENCRYPT_METHOD	"PBS_INTERACTIVE_ENCRYPT_METHOD"	/* Encryption method used in qsub interactive */
 #define PBS_CONF_AUTH		"PBS_AUTH_METHOD"
 #define PBS_CONF_ENCRYPT_METHOD	"PBS_ENCRYPT_METHOD"
 #define PBS_CONF_SUPPORTED_AUTH_METHODS	"PBS_SUPPORTED_AUTH_METHODS"
+#define PBS_CONF_AUTH_SERVICE_USERS	"PBS_AUTH_SERVICE_USERS"
 #define PBS_CONF_SCHEDULER_MODIFY_EVENT	"PBS_SCHEDULER_MODIFY_EVENT"
 #define PBS_CONF_MOM_NODE_NAME	"PBS_MOM_NODE_NAME"
 #define PBS_CONF_LOG_HIGHRES_TIMESTAMP	"PBS_LOG_HIGHRES_TIMESTAMP"
 #define PBS_CONF_SCHED_THREADS	"PBS_SCHED_THREADS"
 #define PBS_CONF_DAEMON_SERVICE_USER "PBS_DAEMON_SERVICE_USER"
 #define PBS_CONF_DAEMON_SERVICE_AUTH_USER "PBS_DAEMON_SERVICE_AUTH_USER"
+#define PBS_CONF_PRIVILEGED_AUTH_USER "PBS_PRIVILEGED_AUTH_USER" /* e.g.: used for gss/krb and krb host principal (host/<fqdn>@<REALM>) is expected */
+#define PBS_CONF_GSS_USER_CREDENTIALS_BIN "PBS_GSS_USER_CREDENTIALS_BIN"
 #ifdef WIN32
 #define PBS_CONF_REMOTE_VIEWER "PBS_REMOTE_VIEWER"	/* Executable for remote viewer application alongwith its launch options, for PBS GUI jobs */
 #endif

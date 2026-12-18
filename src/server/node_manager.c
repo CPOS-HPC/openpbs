@@ -1184,9 +1184,8 @@ set_vnode_state(struct pbsnode *pnode, unsigned long state_bits, enum vnode_stat
 	time_now = time(NULL);
 	time_int_val = time_now;
 
-	if (pnode == NULL) {
+	if (pnode == NULL)
 		return;
-	}
 
 	/*
 	 * Allocate space for the modifyvnode hook event params
@@ -1238,17 +1237,18 @@ set_vnode_state(struct pbsnode *pnode, unsigned long state_bits, enum vnode_stat
 	if (pnode->nd_state != get_nattr_long(pnode, ND_ATR_state))
 		set_nattr_l_slim(pnode, ND_ATR_state, pnode->nd_state, SET);
 
-	if (vnode_o->nd_state != pnode->nd_state)
+	if (vnode_o->nd_state != pnode->nd_state) {
 		set_nattr_l_slim(pnode, ND_ATR_last_state_change_time, time_int_val, SET);
 
-	/* Write the vnode state change event to server log */
-	last_time_int = (int) vnode_o->nd_attr[(int) ND_ATR_last_state_change_time].at_val.at_long;
-	log_eventf(PBSEVENT_DEBUG2, PBS_EVENTCLASS_NODE, LOG_INFO, pnode->nd_name,
-		   "set_vnode_state;vnode.state=0x%lx vnode_o.state=0x%lx "
-		   "vnode.last_state_change_time=%d vnode_o.last_state_change_time=%d "
-		   "state_bits=0x%lx state_bit_op_type_str=%s state_bit_op_type_enum=%d",
-		   pnode->nd_state, vnode_o->nd_state, time_int_val, last_time_int,
-		   state_bits, get_vnode_state_op(type), type);
+		/* Write the vnode state change event to server log */
+		last_time_int = (int) vnode_o->nd_attr[(int) ND_ATR_last_state_change_time].at_val.at_long;
+		log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_NODE, LOG_INFO, pnode->nd_name,
+		   	"set_vnode_state;vnode.state=0x%lx vnode_o.state=0x%lx "
+		   	"vnode.last_state_change_time=%d vnode_o.last_state_change_time=%d "
+		   	"state_bits=0x%lx state_bit_op_type_str=%s state_bit_op_type_enum=%d",
+		   	pnode->nd_state, vnode_o->nd_state, time_int_val, last_time_int,
+		   	state_bits, get_vnode_state_op(type), type);
+	}
 
 	if (pnode->nd_state & INUSE_PROV) {
 		if (!(pnode->nd_state & VNODE_UNAVAILABLE) ||
@@ -1281,6 +1281,14 @@ set_vnode_state(struct pbsnode *pnode, unsigned long state_bits, enum vnode_stat
 		 */
 		goto fn_fire_event;
 	}
+
+	unsigned long bits;
+	bits = vnode_o->nd_state ^ pnode->nd_state;
+
+	if (bits & (INUSE_OFFLINE | INUSE_OFFLINE_BY_MOM |
+		    INUSE_MAINTENANCE | INUSE_SLEEP |
+		    INUSE_PROV | INUSE_WAIT_PROV))
+		pnode->nd_modified = 1;
 
 	DBPRT(("%s(%5s): state transition 0x%lx --> 0x%lx\n", __func__, pnode->nd_name,
 	       vnode_o->nd_state, pnode->nd_state))
@@ -1335,6 +1343,8 @@ vnode_available(struct pbsnode *np)
 	resc_resv *presv;
 	struct resvinfo *rinfp;
 	struct resvinfo *rinfp_hd = NULL;
+	char *execvnodes = NULL;
+	int occurrence = -1;
 
 	if (np == NULL)
 		return;
@@ -1387,11 +1397,23 @@ vnode_available(struct pbsnode *np)
 			 */
 			/* If a standing reservation we print the execvnodes sequence
 			 * string for debugging purposes */
-			if (get_rattr_long(presv, RESV_ATR_resv_standing))
-				log_eventf(PBSEVENT_DEBUG, PBS_EVENTCLASS_RESV, LOG_DEBUG,
-					   presv->ri_qs.ri_resvID, "execvnodes sequence %s", get_rattr_str(presv, RESV_ATR_resv_execvnodes));
-			log_eventf(PBSEVENT_DEBUG, PBS_EVENTCLASS_RESV, LOG_DEBUG,
-				   presv->ri_qs.ri_resvID, "vnodes in occurrence: %d; ", presv->ri_vnodect);
+			if (get_rattr_long(presv, RESV_ATR_resv_standing)) {
+				if (is_rattr_set(presv, RESV_ATR_resv_execvnodes))
+					execvnodes = get_rattr_str(presv, RESV_ATR_resv_execvnodes);
+				if (execvnodes == NULL)
+					execvnodes = "";
+ 				log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_RESV, LOG_DEBUG,
+				           presv->ri_qs.ri_resvID, "execvnodes sequence: %s", execvnodes);
+				if (is_rattr_set(presv, RESV_ATR_resv_idx))
+					occurrence = get_rattr_long(presv, RESV_ATR_resv_idx);
+				log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_RESV, LOG_DEBUG,
+				           presv->ri_qs.ri_resvID, "vnodes in occurrence %d: %d; ",
+				           occurrence, presv->ri_vnodect);
+			} else {
+				log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_RESV, LOG_DEBUG,
+			           presv->ri_qs.ri_resvID, "vnodes in reservation: %d; ",
+			           presv->ri_vnodect);
+			}
 		}
 	}
 
@@ -1431,6 +1453,8 @@ vnode_unavailable(struct pbsnode *np, int account_vnode)
 	long degraded_time;
 	long resv_start_time;
 	long retry_time;
+	char *execvnodes = NULL;
+	int occurrence = -1;
 
 	if (np == NULL)
 		return;
@@ -1500,14 +1524,27 @@ vnode_unavailable(struct pbsnode *np, int account_vnode)
 			if (presv->ri_vnodes_down > presv->ri_vnodect) {
 				/* If a standing reservation we print the execvnodes sequence
 				 * string for debugging purposes */
-				if (get_rattr_arst(presv, RESV_ATR_resv_standing))
-					log_eventf(PBSEVENT_DEBUG, PBS_EVENTCLASS_RESV, LOG_DEBUG,
-						   presv->ri_qs.ri_resvID, " execvnodes sequence %s",
-						   get_rattr_str(presv, RESV_ATR_resv_execvnodes));
-				log_eventf(PBSEVENT_DEBUG, PBS_EVENTCLASS_RESV, LOG_DEBUG,
-					   presv->ri_qs.ri_resvID,
-					   "vnodes in occurrence: %d; unavailable vnodes in reservation: %d",
-					   presv->ri_vnodect, presv->ri_vnodes_down);
+				if (get_rattr_arst(presv, RESV_ATR_resv_standing)) {
+					if (is_rattr_set(presv, RESV_ATR_resv_execvnodes))
+						execvnodes = get_rattr_str(presv, RESV_ATR_resv_execvnodes);
+					if (execvnodes == NULL)
+						execvnodes = "";
+					log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_RESV, LOG_DEBUG,
+						   presv->ri_qs.ri_resvID, "execvnodes sequence: %s",
+						   execvnodes);
+					if (is_rattr_set(presv, RESV_ATR_resv_idx))
+						occurrence = get_rattr_long(presv, RESV_ATR_resv_idx);
+ 					log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_RESV, LOG_DEBUG,
+					           presv->ri_qs.ri_resvID,
+					           "vnodes in occurrence %d: %d;"
+					           " unavailable vnodes in reservation: %d",
+					           occurrence, presv->ri_vnodect, presv->ri_vnodes_down);
+				} else {
+					log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_RESV, LOG_DEBUG,
+ 					   presv->ri_qs.ri_resvID,
+					   "vnodes in reservation: %d; unavailable vnodes in reservation: %d",
+ 					   presv->ri_vnodect, presv->ri_vnodes_down);
+				}
 			}
 			presv->ri_vnodes_down++;
 		}
@@ -1545,6 +1582,7 @@ find_vnode_in_resvs(struct pbsnode *np, enum vnode_degraded_op degraded_op)
 	pbsnode_list_t *pl;
 	int match = 0;
 	int is_degraded = 0;
+	long retry_time;
 
 	if (np == NULL)
 		return NULL;
@@ -1599,12 +1637,41 @@ find_vnode_in_resvs(struct pbsnode *np, enum vnode_degraded_op degraded_op)
 			 * happen as the reservation should have been confirmed and the nodes
 			 * been assigned to it
 			 */
-			if (is_rattr_set(presv, RESV_ATR_resv_execvnodes) == 0) {
-				log_event(PBSEVENT_DEBUG, PBS_EVENTCLASS_RESV, LOG_NOTICE,
-					  presv->ri_qs.ri_resvID, "Reservation's execvnodes_seq are corrupted");
-				continue;
-			}
-			is_degraded = find_degraded_occurrence(presv, np, degraded_op);
+			if (!is_rattr_set(presv, RESV_ATR_resv_execvnodes)) {
+				is_degraded = 1;
+				log_eventf(PBSEVENT_DEBUG, PBS_EVENTCLASS_RESV, LOG_NOTICE,
+				           presv->ri_qs.ri_resvID,
+				           "%s: Reservation's execvnodes_seq are corrupted, degrading it",
+				           __func__);
+				if (presv->ri_qs.ri_substate != RESV_DEGRADED) {
+					if (presv->ri_qs.ri_state == RESV_RUNNING
+					    || presv->ri_qs.ri_state == RESV_DELETING_JOBS) {
+						/*
+						** leave it as is, rely on resv_vnodes to run jobs in it;
+						** once this occurrence finally finishes
+						** we will re-evaluate whether to reconfirm next occurrence.
+						** Still set substate to degraded now to alert site admins
+						*/
+						resv_setResvState(presv, presv->ri_qs.ri_state, RESV_DEGRADED);
+					} else {
+						resv_setResvState(presv, RESV_DEGRADED, RESV_DEGRADED);
+						retry_time = determine_resv_retry(presv);
+						/* if server just came up wait 'some time' for nodes to come up */
+						if (time_now + ESTIMATED_DELAY_NODES_UP < retry_time)
+							retry_time = time_now + ESTIMATED_DELAY_NODES_UP;
+						/* bogus value for degraded_time, but avoid skipping a reconfirmation */
+						presv->ri_degraded_time = get_rattr_long(presv, RESV_ATR_start);
+						log_eventf(PBSEVENT_ERROR, PBS_EVENTCLASS_RESV, LOG_NOTICE, presv->ri_qs.ri_resvID,
+						           "%s: Reservation with corrupted nodes, setting up reconfirmation",
+						           __func__);
+						force_resv_retry(presv, retry_time);
+					}
+				}
+				/* the reservation is degraded but we cannot associate it with the node */
+ 				continue;
+			} else {
+				is_degraded = find_degraded_occurrence(presv, np, degraded_op);
+ 			}
 
 			/* If no occurrence is degraded move on to the next reservation */
 			if (is_degraded == 0)
@@ -1669,7 +1736,7 @@ find_degraded_occurrence(resc_resv *presv, struct pbsnode *np,
 	char **tofree = NULL;
 	char *rrule;
 	char *tz;
-	char *execvnodes;
+	char *execvnodes = NULL;
 	long dtstart;
 	long occr_time;
 	long curr_degraded_time;
@@ -1689,9 +1756,9 @@ find_degraded_occurrence(resc_resv *presv, struct pbsnode *np,
 	rrule = get_rattr_str(presv, RESV_ATR_resv_rrule);
 	tz = get_rattr_str(presv, RESV_ATR_resv_timezone);
 	dtstart = get_rattr_long(presv, RESV_ATR_start);
-	execvnodes = get_rattr_str(presv, RESV_ATR_resv_execvnodes);
-
-	if ((short_execvnodes_seq = strdup(execvnodes)) == NULL)
+	if (is_rattr_set(presv, RESV_ATR_resv_execvnodes))
+		execvnodes = get_rattr_str(presv, RESV_ATR_resv_execvnodes);
+	if (execvnodes == NULL || (short_execvnodes_seq = strdup(execvnodes)) == NULL)
 		return -1;
 	execvnodes_seq = unroll_execvnode_seq(short_execvnodes_seq, &tofree);
 	/* If an error occurred during unrolling, this reservation is ignored */
@@ -1713,6 +1780,12 @@ find_degraded_occurrence(resc_resv *presv, struct pbsnode *np,
 
 	/* Search for a match for this node in each occurrence's execvnode */
 	for (i = ridx_adjusted - 1, j = 1; i < rcount_adjusted; i++, j++) {
+		if (i < 0) {
+			log_eventf(PBSEVENT_ERROR, PBS_EVENTCLASS_RESV, LOG_NOTICE, presv->ri_qs.ri_resvID,
+				       "%s: attempt to find vnodes for for occurence %d failed; skipping",
+		           __func__, j);
+			continue;
+		}
 		if (find_vnode_in_execvnode(execvnodes_seq[i], np->nd_name)) {
 			occr_found = 1;
 			if (degraded_op == Set_Degraded_Time) {
@@ -1793,7 +1866,7 @@ unset_resv_retry(resc_resv *presv)
 	if (presv == NULL)
 		return;
 
-	if (is_rattr_set(presv, RESV_ATR_retry) == 0)
+	if (!is_rattr_set(presv, RESV_ATR_retry))
 		return;
 
 	set_rattr_l_slim(presv, RESV_ATR_retry, 0, SET);
@@ -1812,16 +1885,19 @@ unset_resv_retry(resc_resv *presv)
  *
  * @param[in]	presv	-	The reservation to process
  * @param[in]	retry_time	-	The retry time to set
+ * @param[in]	forced  - determines which handler we call
+ * 
  *
  * @return	void
  *
  * @par MT-safe: No
  */
 void
-set_resv_retry(resc_resv *presv, long retry_time)
+set_resv_retry2(resc_resv *presv, long retry_time, int forced)
 {
 	struct work_task *pwt;
-	extern void resv_retry_handler(struct work_task * ptask);
+	extern void resv_retry_handler(struct work_task *ptask);
+	extern void resv_retry_handler_forced(struct work_task *ptask);
 	char *msg;
 	char *str_time;
 
@@ -1838,20 +1914,65 @@ set_resv_retry(resc_resv *presv, long retry_time)
 	presv->ri_resv_retry = retry_time;
 
 	str_time = ctime(&retry_time);
-	if (str_time != NULL) {
-		str_time[strlen(str_time) - 1] = '\0';
-		log_eventf(PBSEVENT_DEBUG2, PBS_EVENTCLASS_RESV, LOG_NOTICE, presv->ri_qs.ri_resvID, msg, str_time);
-	}
+	if (str_time == NULL)
+		str_time = "";
+	log_eventf(PBSEVENT_DEBUG2, PBS_EVENTCLASS_RESV, LOG_NOTICE, presv->ri_qs.ri_resvID, msg, str_time);
 
 	/* Set a work task to initiate a scheduling cycle when the time to check
 	 * for alternate nodes to assign the reservation comes
 	 */
-	if ((pwt = set_task(WORK_Timed, retry_time, resv_retry_handler, presv)) != NULL) {
+	if ((pwt = set_task(WORK_Timed, retry_time, forced ? resv_retry_handler_forced : resv_retry_handler, presv)) != NULL) {
 		/* set things so that the reservation going away will result in
 		 * any "yet to be processed" work tasks also going away
 		 */
 		append_link(&presv->ri_svrtask, &pwt->wt_linkobj, pwt);
 	}
+}
+
+/**
+ * @brief
+ * 		Set reservation retry attributes and variables.
+ * 		The reservation attribute RESV_ATR_retry is recovered upon a server
+ * 		restart. The field ri_resv_retry is not.
+ * 		If RESV_ATR_retry is set, we add that already existing time as the
+ * 		event time, otherwise we compute the event time
+ *
+ *      This one will only kick a reconfirmation if ri_vnodes_down is positive
+ *
+ * @param[in]	presv	-	The reservation to process
+ * @param[in]	retry_time	-	The retry time to set
+ *
+ * @return	void
+ *
+ * @par MT-safe: No
+ */
+void
+set_resv_retry(resc_resv *presv, long retry_time)
+{
+	set_resv_retry2(presv, retry_time, 0);
+}
+
+/**
+ * @brief
+ * 		Set reservation retry attributes and variables.
+ * 		The reservation attribute RESV_ATR_retry is recovered upon a server
+ * 		restart. The field ri_resv_retry is not.
+ * 		If RESV_ATR_retry is set, we add that already existing time as the
+ * 		event time, otherwise we compute the event time
+ *
+ *      This will always kick a reconfirmation
+ *
+ * @param[in]	presv	-	The reservation to process
+ * @param[in]	retry_time	-	The retry time to set
+ *
+ * @return	void
+ *
+ * @par MT-safe: No
+ */
+void
+force_resv_retry(resc_resv *presv, long retry_time)
+{
+	set_resv_retry2(presv, retry_time, 1);
 }
 
 /**
@@ -3483,9 +3604,8 @@ update2_to_vnode(vnal_t *pvnal, int new, mominfo_t *pmom, int *madenew, int from
 		 * current vnode's parent mom be the incoming node,
 		 * which is what cross_link_mom_node() does.
 		 */
-		if ((i = cross_link_mom_vnode(pnode, pmom)) != 0) {
+		if ((i = cross_link_mom_vnode(pnode, pmom)) != 0)
 			return (i);
-		}
 	}
 
 	/*
@@ -3640,8 +3760,13 @@ update2_to_vnode(vnal_t *pvnal, int new, mominfo_t *pmom, int *madenew, int from
 							/* server restart */
 							prs->rs_value.at_flags &= ~ATR_VFLAG_DEFLT;
 							post_attr_set(&prs->rs_value);
-							if (psrp->vna_val[0] != '\0')
+							if (psrp->vna_val[0] != '\0') {
 								prs->rs_value.at_flags |= (ATR_VFLAG_SET | ATR_VFLAG_MODIFY);
+							} else {
+								prs->rs_defin->rs_free(&prs->rs_value);
+								delete_link(&prs->rs_link);
+								free(prs);
+							}
 						} else
 							prs->rs_value.at_flags |= ATR_VFLAG_DEFLT;
 						if (strcasecmp("ncpus", resc) == 0) {
@@ -3775,6 +3900,22 @@ update2_to_vnode(vnal_t *pvnal, int new, mominfo_t *pmom, int *madenew, int from
 				/* if from_hook, we override values */
 				/* set externally. */
 
+				if (from_hook) {
+					if (node_attr_def[j].at_action &&
+					    (bad = node_attr_def[j].at_action(pattr, pnode, ATR_ACTION_ALTER))) {
+						snprintf(log_buffer, sizeof(log_buffer),
+						    "Error %d setting attribute %s "
+						    "in %s for vnode %s",
+						    bad, psrp->vna_name,
+						    UPDATE_FROM_MOM_HOOK,
+						    pnode->nd_name);
+						log_event(PBSEVENT_SYSTEM,
+						    PBS_EVENTCLASS_NODE, LOG_WARNING,
+						    pmom->mi_host, log_buffer);
+						continue;
+					}
+				}
+
 				bad = set_attr_generic(pattr, &node_attr_def[j], psrp->vna_val, NULL, INTERNAL);
 				if (bad != 0) {
 					snprintf(log_buffer, sizeof(log_buffer),
@@ -3888,6 +4029,7 @@ update2_to_vnode(vnal_t *pvnal, int new, mominfo_t *pmom, int *madenew, int from
 		set_vnode_state(pnode,
 				~states_to_clear,
 				Nd_State_And);
+		pnode->nd_modified = 1;
 		return 0;
 	} else {
 		snprintf(log_buffer, sizeof(log_buffer),
@@ -4191,6 +4333,7 @@ is_request(int stream, int version)
 	unsigned long hook_rescdef_checksum;
 	unsigned long chksum_rescdef;
 	static int reply_send_tm = 0;
+	char *badconstr = "unset";
 
 	CLEAR_HEAD(reported_hooks);
 	DBPRT(("%s: stream %d version %d\n", __func__, stream, version))
@@ -4212,18 +4355,24 @@ is_request(int stream, int version)
 	ipaddr = ntohl(addr->sin_addr.s_addr);
 
 	command = disrsi(stream, &ret);
-	if (ret != DIS_SUCCESS)
+	if (ret != DIS_SUCCESS) {
+		badconstr = "disrsi:command";
 		goto badcon;
+	}
 
 	if (command == IS_HELLOSVR) {
 		port = disrui(stream, &ret);
-		if (ret != DIS_SUCCESS)
+		if (ret != DIS_SUCCESS) {
+			badconstr = "disrui:port";
 			goto badcon;
+		}
 
 		DBPRT(("%s: IS_HELLOSVR addr: %s, port %lu\n", __func__, netaddr(addr), port))
 
-		if ((pmom = tfind2(ipaddr, port, &ipaddrs)) == NULL)
+		if ((pmom = tfind2(ipaddr, port, &ipaddrs)) == NULL) {
+			badconstr = "tfind2:pmom";
 			goto badcon;
+		}
 
 		log_eventf(PBSEVENT_SYSTEM, PBS_EVENTCLASS_NODE,
 			   LOG_NOTICE, pmom->mi_host, "Hello from MoM on port=%lu", port);
@@ -4292,7 +4441,8 @@ is_request(int stream, int version)
 		goto found;
 
 badcon:
-	sprintf(log_buffer, "bad attempt to connect from %s", netaddr(addr));
+	sprintf(log_buffer, "bad attempt to connect from %s, reason=%s",
+		netaddr(addr), badconstr);
 	log_err(-1, __func__, log_buffer);
 	stream_eof(stream, 0, NULL);
 	return;
@@ -4692,14 +4842,14 @@ found:
 
 					if (is_nattr_set(np, ND_ATR_version) == 0 || strcmp(psvrmom->msr_pbs_ver, get_nattr_str(np, ND_ATR_version)) != 0) {
 						free_nattr(np, ND_ATR_version);
-						set_nattr_str_slim(np, ND_ATR_version, psvrmom->msr_pbs_ver, NULL);
+						if (!set_nattr_str_slim(np, ND_ATR_version, psvrmom->msr_pbs_ver, NULL))
+							np->nd_modified = 1;
 					}
 				}
 			}
 
-			if (made_new_vnodes || cr_node) {
+			if (made_new_vnodes || cr_node)
 				save_nodes_db(1, pmom); /* update the node database */
-			}
 
 			if (command_orig == IS_REGISTERMOM) {
 				/* Mom is acknowledging the info sent by the Server */
@@ -6275,7 +6425,7 @@ end:
 
 /**
  * @brief update node state based on the job sharing type
- * and node sharing type. For instance; 
+ * and node sharing type. For instance:
  * node-state is set to exclusive if either of them are exclusive.
  * 
  * @param[in,out] pnode - node for which state is updated
@@ -7773,7 +7923,7 @@ degrade_offlined_nodes_reservations(void)
  * @par MT-safe: No
  */
 void
-degrade_downed_nodes_reservations(void)
+degrade_downed_nodes_reservations(struct work_task *pwt)
 {
 	int i;
 	struct pbsnode *pn;
@@ -8105,14 +8255,29 @@ set_resv_for_degrade(struct pbsnode *pnode, resc_resv *presv)
 		/* If a standing reservation we print the execvnodes sequence
 		 * string for debugging purposes
 		 */
-		if (get_rattr_long(presv, RESV_ATR_resv_standing))
-			log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_RESV, LOG_DEBUG,
-				   presv->ri_qs.ri_resvID, " execvnodes sequence %s",
-				   get_rattr_str(presv, RESV_ATR_resv_execvnodes));
+		if (get_rattr_long(presv, RESV_ATR_resv_standing)) {
+			char *execvnodes = NULL;
+			int occurrence = -1;
 
-		log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_RESV, LOG_DEBUG,
-			   presv->ri_qs.ri_resvID, "vnodes in occurrence: %d; unavailable vnodes in reservation: %d",
-			   presv->ri_vnodect, presv->ri_vnodes_down);
+			if (is_rattr_set(presv, RESV_ATR_resv_execvnodes))
+				execvnodes = get_rattr_str(presv, RESV_ATR_resv_execvnodes);
+			if (execvnodes == NULL)
+				execvnodes = "";
+ 			log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_RESV, LOG_DEBUG,
+			           presv->ri_qs.ri_resvID, "execvnodes sequence: %s",
+			           execvnodes);
+			if (is_rattr_set(presv, RESV_ATR_resv_idx))
+				occurrence = get_rattr_long(presv, RESV_ATR_resv_idx);
+			log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_RESV, LOG_DEBUG,
+			           presv->ri_qs.ri_resvID, "vnodes in occurrence %d: %d; "
+			           "unavailable vnodes in reservation: %d",
+			           occurrence, presv->ri_vnodect, presv->ri_vnodes_down);
+		} else {
+			log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_RESV, LOG_DEBUG,
+			           presv->ri_qs.ri_resvID, "vnodes in reservation: %d; "
+			           "unavailable vnodes in reservation: %d",
+			           presv->ri_vnodect, presv->ri_vnodes_down);
+		}
 	}
 	presv->ri_vnodes_down++;
 }

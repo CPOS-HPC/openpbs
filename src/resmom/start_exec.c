@@ -1,4 +1,4 @@
-/*
+	/*
  * Copyright (C) 1994-2021 Altair Engineering, Inc.
  * For more information, contact Altair at www.altair.com.
  *
@@ -1768,6 +1768,9 @@ record_finish_exec(int sd)
 		if (sjr.sj_reservation == -1)
 			call_hup = HUP_INIT;
 #endif
+#if defined(PBS_SECURITY) && (PBS_SECURITY == KRB5)
+		AFSLOG_TERM(ptask);
+#endif
 		(void) sprintf(log_buffer, "job not started, %s %d",
 			       (sjr.sj_code == JOB_EXEC_RETRY) ? "Retry" : "Failure", sjr.sj_code);
 		exec_bail(pjob, sjr.sj_code, log_buffer);
@@ -2829,6 +2832,10 @@ finish_exec(job *pjob)
 	FILE *temp_stderr = stderr;
 	vnl_t *vnl_fails = NULL;
 	vnl_t *vnl_good = NULL;
+	struct sigaction tmp_act_hup;
+	struct sigaction tmp_act_int;
+	struct sigaction tmp_act_quit;
+	struct sigaction tmp_act_stp;
 
 	ptc = -1; /* No current master pty */
 
@@ -3130,7 +3137,6 @@ finish_exec(job *pjob)
 	cpid = fork_me(-1);
 	if (cpid > 0) {
 		conn_t *conn = NULL;
-		char *s, *d, holdbuf[(2 * MAXPATHLEN) + 5];
 
 		/* the parent side, still the main man, uhh that is MOM */
 
@@ -3259,28 +3265,34 @@ finish_exec(job *pjob)
 			(void) close(ptc);
 			ptc = -1;
 		}
-		if (*pjob->ji_qs.ji_fileprefix != '\0')
-			sprintf(buf, "%s%s%s", path_jobs,
-				pjob->ji_qs.ji_fileprefix, JOB_SCRIPT_SUFFIX);
-		else
-			sprintf(buf, "%s%s%s", path_jobs,
-				pjob->ji_qs.ji_jobid, JOB_SCRIPT_SUFFIX);
-		if (chown(buf, pjob->ji_qs.ji_un.ji_momt.ji_exuid,
-			     pjob->ji_qs.ji_un.ji_momt.ji_exgid) == -1) 
-				log_errf(-1, __func__, "chown failed. ERR : %s",strerror(errno));				
 
-		/* add escape in front of brackets */
-		for (s = buf, d = holdbuf; *s && ((d - holdbuf) < sizeof(holdbuf)); s++, d++) {
-			if (*s == '[' || *s == ']')
-				*d++ = '\\';
-			*d = *s;
-		}
-		*d = '\0';
-		snprintf(buf, sizeof(buf), "%s", holdbuf);
-		DBPRT(("shell: %s\n", buf))
 #if SHELL_INVOKE == 1
 		if (is_interactive == 0) {
+			char *s;
+			char *d;
+			char holdbuf[(2 * MAXPATHLEN) + 5];
 			int k;
+
+			if (*pjob->ji_qs.ji_fileprefix != '\0')
+				sprintf(buf, "%s%s%s", path_jobs,
+					pjob->ji_qs.ji_fileprefix, JOB_SCRIPT_SUFFIX);
+			else
+				sprintf(buf, "%s%s%s", path_jobs,
+					pjob->ji_qs.ji_jobid, JOB_SCRIPT_SUFFIX);
+
+			if (chown(buf, pjob->ji_qs.ji_un.ji_momt.ji_exuid,
+					pjob->ji_qs.ji_un.ji_momt.ji_exgid) == -1)
+					log_errf(-1, __func__, "chown failed. ERR : %s",strerror(errno));
+
+			/* add escape in front of brackets */
+			for (s = buf, d = holdbuf; *s && ((d - holdbuf) < sizeof(holdbuf)); s++, d++) {
+				if (*s == '[' || *s == ']')
+					*d++ = '\\';
+				*d = *s;
+			}
+			*d = '\0';
+			snprintf(buf, sizeof(buf), "%s", holdbuf);
+			DBPRT(("shell: %s\n", buf))
 
 			/* pass name of shell script on pipe	*/
 			/* will be stdin of shell 		*/
@@ -3464,8 +3476,14 @@ finish_exec(job *pjob)
 	/* Second, the variables passed with the job.  They may */
 	/* be overwritten with new correct values for this job	*/
 
-	for (j = 0; j < vstrs->as_usedptr; ++j)
+	for (j = 0; j < vstrs->as_usedptr; ++j) {
+#if defined(PBS_SECURITY) && (PBS_SECURITY == KRB5)
+			/* never set KRB5CCNAME; it would rewrite the correct value */
+			if (strncmp(vstrs->as_string[j], "KRB5CCNAME", strlen("KRB5CCNAME")) == 0)
+				continue;
+#endif
 		bld_env_variables(&(pjob->ji_env), vstrs->as_string[j], NULL);
+	}
 
 	/* .. Next the critical variables: home, path, logname, ... */
 	/* these may replace some passed in with the job	    */
@@ -3594,9 +3612,12 @@ finish_exec(job *pjob)
 		struct sigaction act;
 		char *termtype;
 		char *phost;
+		char *auth_method;
+		char *encrypt_method;
 		int qsub_sock;
 		int old_qsub_sock;
 		int pts; /* fd for slave pty */
+		int ret = 0;
 
 		/*************************************************************************/
 		/*		We have an "interactive" job, connect the standard	 */
@@ -3604,6 +3625,14 @@ finish_exec(job *pjob)
 		/*************************************************************************/
 
 		sigemptyset(&act.sa_mask);
+		/* prevent user from interrupting start of the job */
+		act.sa_flags = 0;
+		act.sa_handler = SIG_IGN;
+		(void) sigaction(SIGHUP, &act, &tmp_act_hup);
+		(void) sigaction(SIGINT, &act, &tmp_act_int);
+		(void) sigaction(SIGQUIT, &act, &tmp_act_quit);
+		(void) sigaction(SIGTSTP, &act, &tmp_act_stp);
+
 #ifdef SA_INTERRUPT
 		act.sa_flags = SA_INTERRUPT;
 #else
@@ -3627,7 +3656,40 @@ finish_exec(job *pjob)
 			starter_return(upfds, downfds, JOB_EXEC_FAIL1, &sjr);
 		}
 
-		qsub_sock = conn_qsub(phost + 1, get_jattr_long(pjob, JOB_ATR_interactive));
+		/* get qsub prefered auth method */
+
+		auth_method = arst_string("PBS_O_INTERACTIVE_AUTH_METHOD", get_jattr(pjob, JOB_ATR_variables));
+		if ((auth_method == NULL) ||
+		    ((auth_method = strchr(auth_method, (int) '=')) == NULL)) {
+			log_joberr(-1, __func__, "PBS_O_INTERACTIVE_AUTH_METHOD not set",
+				   pjob->ji_qs.ji_jobid);
+			starter_return(upfds, downfds, JOB_EXEC_FAIL1, &sjr);
+		}
+
+		/* get qsub prefered encrypt method */
+
+		encrypt_method = arst_string("PBS_O_INTERACTIVE_ENCRYPT_METHOD", get_jattr(pjob, JOB_ATR_variables));
+		if ((encrypt_method == NULL) ||
+		    ((encrypt_method = strchr(encrypt_method, (int) '=')) == NULL)) {
+			log_joberr(-1, __func__, "PBS_O_INTERACTIVE_ENCRYPT_METHOD not set",
+				   pjob->ji_qs.ji_jobid);
+			starter_return(upfds, downfds, JOB_EXEC_FAIL1, &sjr);
+		}
+
+		/* Verify prefered auth is supported */
+		if (is_string_in_arr(pbs_conf.supported_auth_methods, auth_method+1)) {
+			log_eventf(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_INFO, pjob->ji_qs.ji_jobid,
+				"interactive authentication method = %s", auth_method+1);
+			if (strcmp(auth_method+1, AUTH_RESVPORT_NAME) == 0)
+				qsub_sock = conn_qsub_resvport(phost + 1, get_jattr_long(pjob, JOB_ATR_interactive));
+			else
+				qsub_sock = conn_qsub(phost + 1, get_jattr_long(pjob, JOB_ATR_interactive));
+		} else {
+			qsub_sock = -1;
+			sprintf(log_buffer, "interactive authentication method %s not supported", auth_method +1);
+			log_err(errno, __func__, log_buffer);
+		}
+
 		if (qsub_sock < 0) {
 			sprintf(log_buffer, "cannot open qsub sock for %s",
 				pjob->ji_qs.ji_jobid);
@@ -3667,12 +3729,25 @@ finish_exec(job *pjob)
 			}
 		}
 
-		/* send job id as validation to qsub */
-
-		if (CS_write(qsub_sock, pjob->ji_qs.ji_jobid, PBS_MAXSVRJOBID + 1) !=
-		    PBS_MAXSVRJOBID + 1) {
-			log_err(errno, __func__, "cannot write jobid");
+		ret = auth_with_qsub(qsub_sock, get_jattr_long(pjob, JOB_ATR_interactive),
+				     phost + 1, auth_method + 1, encrypt_method + 1, pjob->ji_qs.ji_jobid);
+		if (ret != INTERACTIVE_AUTH_SUCCESS) {
+			log_event(PBSEVENT_ERROR, PBS_EVENTCLASS_JOB, LOG_ERR, pjob->ji_qs.ji_jobid, "Failed to authenticate with qsub");
 			starter_return(upfds, downfds, JOB_EXEC_FAIL1, &sjr);
+		}
+
+		/* send job id as validation to qsub */
+		if (transport_chan_get_ctx_status(qsub_sock, FOR_ENCRYPT) == (int) AUTH_STATUS_CTX_READY) {
+			if (transport_send_pkt(qsub_sock, AUTH_ENCRYPTED_DATA, pjob->ji_qs.ji_jobid, PBS_MAXSVRJOBID + 1) < 0) {
+				log_err(errno, __func__, "cannot write jobid");
+				starter_return(upfds, downfds, JOB_EXEC_FAIL1, &sjr);
+			}
+		} else {
+			if (CS_write(qsub_sock, pjob->ji_qs.ji_jobid, PBS_MAXSVRJOBID + 1) !=
+				PBS_MAXSVRJOBID + 1) {
+				log_err(errno, __func__, "cannot write jobid");
+				starter_return(upfds, downfds, JOB_EXEC_FAIL1, &sjr);
+			}
 		}
 
 		/* receive terminal type and window size */
@@ -3744,7 +3819,13 @@ finish_exec(job *pjob)
 				}
 			}
 
-			int res = mom_writer(qsub_sock, ptc);
+			int res;
+			if (transport_chan_get_ctx_status(qsub_sock, FOR_ENCRYPT) == (int) AUTH_STATUS_CTX_READY) {
+				res = mom_writer_pkt(qsub_sock, ptc);
+			} else {
+				res = mom_writer(qsub_sock, ptc);
+			}
+
 			/* Inside mom_writer, if read is successful and write fails then it is an error and hence logging here as error for -1 */
 			if (res == -1)
 				log_eventf(PBSEVENT_ERROR, PBS_EVENTCLASS_JOB, LOG_ERR, pjob->ji_qs.ji_jobid, "CS_write failed with errno %d", errno);
@@ -3752,6 +3833,7 @@ finish_exec(job *pjob)
 				log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_JOB, LOG_DEBUG, pjob->ji_qs.ji_jobid, "read failed with errno %d", errno);
 
 			shutdown(qsub_sock, 2);
+			dis_destroy_chan(qsub_sock);
 			exit(0);
 
 		} else if (writerpid > 0) {
@@ -3921,12 +4003,26 @@ finish_exec(job *pjob)
 									       JOB_EXEC_FAIL2, &sjr);
 							}
 						}
-						port_forwarder(socks, conn_qsub, phost + 1,
-							       get_jattr_long(pjob, JOB_ATR_X11_port),
-							       qsub_sock, mom_reader_Xjob,
-							       log_mom_portfw_msg);
+						if (strcmp(auth_method+1, AUTH_RESVPORT_NAME) == 0) {
+							port_forwarder(socks, conn_qsub_resvport, phost + 1,
+									get_jattr_long(pjob, JOB_ATR_X11_port),
+									qsub_sock, mom_get_reader_Xjob,
+									log_mom_portfw_msg,
+									EXEC_HOST_SIDE, auth_method+1, encrypt_method+1, pjob->ji_qs.ji_jobid);
+						} else {
+							port_forwarder(socks, conn_qsub, phost + 1,
+									get_jattr_long(pjob, JOB_ATR_X11_port),
+									qsub_sock, mom_get_reader_Xjob,
+									log_mom_portfw_msg,
+									EXEC_HOST_SIDE, auth_method+1, encrypt_method+1, pjob->ji_qs.ji_jobid);
+						}
 					} else {
-						int res = mom_reader(qsub_sock, ptc, buf);
+						int res;
+						if (transport_chan_get_ctx_status(qsub_sock, FOR_ENCRYPT) == (int) AUTH_STATUS_CTX_READY) {
+							res = mom_reader_pkt(qsub_sock, ptc, buf);
+						} else {
+							res = mom_reader(qsub_sock, ptc, buf);
+						}
 						/* Inside mom_reader, if read is successful and write fails then it is an error and hence logging here as error for -1 */
 						if (res == -1)
 							log_eventf(PBSEVENT_ERROR, PBS_EVENTCLASS_JOB, LOG_ERR, pjob->ji_qs.ji_jobid, "Write failed with errno %d", errno);
@@ -3941,6 +4037,7 @@ finish_exec(job *pjob)
 				/* make sure qsub gets EOF */
 
 				shutdown(qsub_sock, 2);
+				dis_destroy_chan(qsub_sock);
 
 				/* change pty back to available after */
 				/* job is done */
@@ -4500,6 +4597,12 @@ finish_exec(job *pjob)
 		the_env = pjob->ji_env.v_envp;
 		*(pjob->ji_env.v_envp + pjob->ji_env.v_used) = NULL;
 
+		/* user was prevented to interrupt, it is safe to revert now */
+		(void) sigaction(SIGHUP, &tmp_act_hup, NULL);
+		(void) sigaction(SIGINT, &tmp_act_int, NULL);
+		(void) sigaction(SIGQUIT, &tmp_act_quit, NULL);
+		(void) sigaction(SIGTSTP, &tmp_act_stp, NULL);
+
 		execve(the_progname, the_argv, the_env);
 		free(progname);
 		free_attrlist(&argv_list);
@@ -4529,6 +4632,12 @@ finish_exec(job *pjob)
 			shellname = shell;
 		arg[0] = shellname;
 		arg[1] = NULL;
+
+		/* user was prevented to interrupt, it is safe to revert now */
+		(void) sigaction(SIGHUP, &tmp_act_hup, NULL);
+		(void) sigaction(SIGINT, &tmp_act_int, NULL);
+		(void) sigaction(SIGQUIT, &tmp_act_quit, NULL);
+		(void) sigaction(SIGTSTP, &tmp_act_stp, NULL);
 
 		/* we're purposely not calling log_close() here */
 		/* for this causes a side-effect. log_close() would */
@@ -4666,6 +4775,9 @@ start_process(task *ptask, char **argv, char **envp, bool nodemux)
 		 */
 		set_globid(pjob, &sjr);
 		if (sjr.sj_code < 0) {
+#if defined(PBS_SECURITY) && (PBS_SECURITY == KRB5)
+			AFSLOG_TERM(ptask);
+#endif
 			(void) sprintf(log_buffer, "task not started, %s %s %d",
 				       (sjr.sj_code == JOB_EXEC_RETRY) ? "Retry" : "Failure",
 				       argv[0],
@@ -4746,8 +4858,14 @@ start_process(task *ptask, char **argv, char **envp, bool nodemux)
 	/* Next, the variables passed with the job.  They may   */
 	/* be overwritten with new correct values for this job	*/
 
-	for (j = 0; j < vstrs->as_usedptr; ++j)
+	for (j = 0; j < vstrs->as_usedptr; ++j) {
+#if defined(PBS_SECURITY) && (PBS_SECURITY == KRB5)
+			/* never set KRB5CCNAME; it would rewrite the correct value */
+			if (strncmp(vstrs->as_string[j], "KRB5CCNAME", strlen("KRB5CCNAME")) == 0)
+				continue;
+#endif
 		bld_env_variables(&(pjob->ji_env), vstrs->as_string[j], NULL);
+	}
 
 	/* HOME */
 	bld_env_variables(&(pjob->ji_env), variables_else[0],

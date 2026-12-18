@@ -56,8 +56,12 @@ you may set
 .SH CONFIGURATION PARAMETERS
 
 .IP PBS_AUTH_METHOD 
-Authentication method to be used by PBS.  Only allowed value is
-"munge" (case-insensitive).  
+Authentication method to be used by PBS. Allowed values are
+"munge" and "resvport" (case-insensitive). Defaults to "resvport".
+
+.IP PBS_AUTH_SERVICE_USERS
+List of daemon users allowed to connect to the communication daemon.
+Defaults to "root". 
 
 .IP PBS_BATCH_SERVICE_PORT  
 Port on which server listens.  Default: 15001
@@ -157,6 +161,10 @@ name.  Cannot contain a colon (":").
 Hostname of primary server.  Used only for failover configuration.  
 Overrides PBS_SERVER_HOST_NAME.
 
+.IP PBS_INTERACTIVE_AUTH_METHOD
+Authentication method to be used when establishing a qsub interactive session.
+Supported methods are "resvport" and "munge" (case-insensitive). Defaults to "resvport".
+
 .IP PBS_CP 
 Location of local copy command. Default is cp on Linux systems and xcopy on Windows.
 
@@ -169,6 +177,9 @@ Port on which default scheduler listens.  Default value: 15004
 .IP PBS_SCP 
 Location of scp command if scp is used; setting this parameter causes
 PBS to first try scp rather than rcp for file transport.
+
+.IP PBS_SCP_ARGS
+Arguments for the scp command if scp is used; if not set, defaults will be used.
 
 .IP PBS_SECONDARY   
 Hostname of secondary server.  Used only for failover configuration.  

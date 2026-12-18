@@ -125,7 +125,7 @@ add_consumable_entry(struct attrl *patl,
 		return;
 
 	for (i = 0; i < *consumable_size; ++i) {
-		if (((*consum) + i) == NULL)
+		if (((*consum) + i)->cons_resource == NULL)
 			continue;
 		if (strcasecmp(patl->resource, ((*consum) + i)->cons_resource) == 0) {
 			((*consum) + i)->cons_consum |= consum_flag;
@@ -960,6 +960,8 @@ __pbs_stathost(int con, const char *hid, struct attrl *attrib, const char *exten
 	}
 
 	pbs_statfree(bstatus); /* free info returned by pbs_statvnodes() */
+	for (i = 0; i < consumable_size; ++i)
+		free((consum + i)->cons_resource);
 	free(consum);
 	consum = NULL;
 	consumable_size = 0;

@@ -1289,7 +1289,22 @@ run_hook(hook *phook, unsigned int event_type, mom_hook_input_t *hook_input,
 			}
 		}
 
+#ifdef __SANITIZE_ADDRESS__
+		/*
+		 * Ignore ASAN link order for pbs_python because Python bin
+		 * is not compiled with ASAN. There are also some leaks in the Python
+		 * library so ignore them by setting exitcode to 0.
+		 */
+		char *env_asan[] =
+		{
+				"ASAN_OPTIONS=verify_asan_link_order=0",
+				"LSAN_OPTIONS=exitcode=0",
+				NULL
+		};
+		execve(pypath, arg, env_asan);
+#else
 		execve(pypath, arg, environ);
+#endif
 	run_hook_exit:
 		if (fp != NULL) {
 			fclose(fp);
@@ -2733,7 +2748,7 @@ post_periodic_hook(struct work_task *pwt)
 			 "exechost_periodic", phook->hook_name);
 		log_event(PBSEVENT_DEBUG2, PBS_EVENTCLASS_HOOK,
 			  LOG_ERR, phook->hook_name, log_buffer);
-		if ((reject_msg != NULL) && (reject_msg[0] != '\0')) {
+		if (reject_msg[0] != '\0') {
 			snprintf(log_buffer, sizeof(log_buffer), "%s",
 				 reject_msg);
 			/* log also the custom reject message */
@@ -3154,7 +3169,7 @@ post_run_hook(struct work_task *ptask)
 				  LOG_ERR, phook->hook_name, log_buffer);
 		}
 
-		if ((reject_msg != NULL) && (reject_msg[0] != '\0')) {
+		if (reject_msg[0] != '\0') {
 			if (php->hook_msg != NULL) {
 				snprintf(php->hook_msg, php->msg_len - 1, "%s",
 					 reject_msg);

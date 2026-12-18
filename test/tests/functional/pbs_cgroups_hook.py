@@ -2741,6 +2741,50 @@ if %s e.job.in_ms_mom():
         self.logger.info('Joined stdout/stderr contained expected string: '
                          + foundstr)
 
+    def test_cgroup_diag_messages(self):
+        """
+        Test to verify that job that exceeded resources has the diag_message
+        set correctly.
+        """
+
+        if not self.paths[self.hosts_list[0]]['memory']:
+            self.skipTest('Test requires memory subystem mounted')
+        # run the test if swap space is available
+        if not self.mem or not self.swapctl:
+            self.skipTest('Test requires memory controller with memsw'
+                          'swap accounting enabled')
+        if have_swap() == 0:
+            self.skipTest('no swap space available on the local host')
+        # Get the grandparent directory
+        fn = self.paths[self.hosts_list[0]]['memory']
+        fn = os.path.join(fn, 'memory.memsw.limit_in_bytes')
+        if not self.is_file(fn, self.hosts_list[0]):
+            self.skipTest('vmem resource not present on node')
+
+        # Make sure job history is enabled to see when job is gone
+        a = {'job_history_enable': 'True'}
+        rc = self.server.manager(MGR_CMD_SET, SERVER, a)
+        self.assertEqual(rc, 0)
+
+        self.load_config(self.cfg3 % ('', 'false', '', self.mem, '',
+                                      self.swapctl, ''))
+
+        a = {
+            'Resource_List.select':
+            '1:ncpus=1:mem=400mb:vmem=420mb:host=%s' % self.hosts_list[0]}
+        j = Job(TEST_USER, attrs=a)
+        j.create_script(self.eatmem_job1)
+        jid = self.server.submit(j)
+        a = {'job_state': 'F'}
+        self.server.expect(JOB, a, jid, extend='x', offset=10)
+        resc = ['resources_used.diag_messages']
+        s = self.server.status(JOB, resc, id=jid, extend='x')
+        dmsg = s[0]['resources_used.diag_messages'].replace("'", "")
+        json_exceeded = json.loads(dmsg)
+        msg = json_exceeded[self.mom.shortname]
+        self.assertEqual(msg, 'Cgroup mem limit exceeded, '
+                         'Cgroup memsw limit exceeded')
+
     def cgroup_offline_node(self, name, vnpernuma=False):
         """
         Per vnode_per_numa_node config setting, return True if able to
@@ -2951,10 +2995,19 @@ if %s e.job.in_ms_mom():
         bs = {'job_state': 'F'}
         self.server.expect(JOB, bs, jid, extend='x', offset=1)
 
-        # since the job delete action was purposefully bent out of shape,
-        # node state might stay busy for some time
-        # retry until it works -- this is for the sanity of the next
-        # test
+        if not confirmed_frozen:
+            self.cgroup_recreate_nodes()
+            self.skipTest('Could not confirm freeze/thaw worked')
+
+        return passed
+
+    def cgroup_recreate_nodes(self):
+        """
+        Since the job delete action was purposefully bent out of shape,
+        node state might stay busy for some time
+        retry until it works -- this is for the sanity of the next
+        test
+        """
         for count in range(30):
             try:
                 self.server.manager(MGR_CMD_DELETE, NODE, None, "")
@@ -2974,10 +3027,20 @@ if %s e.job.in_ms_mom():
             self.server.expect(NODE, {'state': 'free'},
                                id=host, interval=3)
 
-        if not confirmed_frozen:
-            self.skipTest('Could not confirm freeze/thaw worked')
-
-        return passed
+    def test_cgroup_offline_node_preserve_comment(self):
+        """
+        Test to verify that offlined node that is bring back online
+        preserves custom comment.
+        """
+        a = {'comment': "foo bar"}
+        self.server.manager(MGR_CMD_SET, NODE, a, self.hosts_list[0])
+        name = 'CGROUP7.1'
+        vn_per_numa = 'false'
+        rv = self.cgroup_offline_node(name, vn_per_numa)
+        self.assertTrue(rv)
+        a = {'comment': "foo bar"}
+        self.server.expect(NODE, a, id=self.hosts_list[0])
+        self.cgroup_recreate_nodes()
 
     def test_cgroup_offline_node(self):
         """
@@ -2989,6 +3052,7 @@ if %s e.job.in_ms_mom():
         vn_per_numa = 'false'
         rv = self.cgroup_offline_node(name, vn_per_numa)
         self.assertTrue(rv)
+        self.cgroup_recreate_nodes()
 
     def test_cgroup_offline_node_vnpernuma(self):
         """
@@ -3004,6 +3068,7 @@ if %s e.job.in_ms_mom():
         vn_per_numa = 'true'
         rv = self.cgroup_offline_node(name, vn_per_numa)
         self.assertTrue(rv)
+        self.cgroup_recreate_nodes()
 
     @requirements(num_moms=2)
     def test_cgroup_cpuset_host_excluded(self):

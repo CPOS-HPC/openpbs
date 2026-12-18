@@ -541,6 +541,7 @@ extern int action_reserve_retry_time(attribute *pattr, void *pobject, int actmod
 extern int action_reserve_retry_init(attribute *pattr, void *pobject, int actmode);
 extern int set_rpp_retry(attribute *pattr, void *pobject, int actmode);
 extern int set_node_fail_requeue(attribute *pattr, void *pobject, int actmode);
+extern int set_resend_term_delay(attribute *pattr, void *pobject, int actmode);
 extern int set_rpp_highwater(attribute *pattr, void *pobject, int actmode);
 extern int set_license_location(attribute *pattr, void *pobject, int actmode);
 extern int set_license_min(attribute *pattr, void *pobject, int actmode);
@@ -557,6 +558,7 @@ extern int set_max_job_sequence_id(attribute *pattr, void *pobj, int actmode);
 extern int set_cred_renew_enable(attribute *pattr, void *pobject, int actmode);
 extern int set_cred_renew_period(attribute *pattr, void *pobject, int actmode);
 extern int set_cred_renew_cache_period(attribute *pattr, void *pobject, int actmode);
+extern int action_clear_topjob_estimates(attribute *pattr, void *pobj, int actmode);
 
 /* Extern functions from sched_attr_def*/
 extern int action_opt_bf_fuzzy(attribute *pattr, void *pobj, int actmode);
@@ -636,6 +638,7 @@ void free_attr(attribute_def *attr_def, attribute *pattr, int attr_idx);
 #define ACL_Host 1
 #define ACL_User 2
 #define ACL_Group 3
+#define ACL_Subnet 4
 
 #ifdef __cplusplus
 }

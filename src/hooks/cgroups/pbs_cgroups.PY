@@ -2546,6 +2546,8 @@ class NodeUtils(object):
         vnode_msg_cpu = '%s: vnode_list[%s].resources_available[ncpus] = %d'
         vnode_msg_mem = '%s: vnode_list[%s].resources_available[mem] = %s'
 
+        host_resc_avail['diag_messages'] = ''
+
         if not vnodes:
             # memory (global for host)
             mem = self.get_memory_on_node(ignore_reserved=False)
@@ -2769,14 +2771,37 @@ class NodeUtils(object):
         pbs.logmsg(pbs.EVENT_DEBUG4, '%s: Method called' % caller_name())
         pbs.logmsg(pbs.EVENT_DEBUG2, '%s: Taking vnode(s) offline' %
                    caller_name())
+        # Check the offline file is present and skip if the node
+        # is already offline (to reduce server traffic)
+        if os.path.isfile(self.offline_file):
+            pbs.logmsg(pbs.EVENT_DEBUG2,
+                       '%s: Offline file already exists, skipping' %
+                       caller_name())
+            return
         # Attempt to take vnodes that match this host offline
         # Assume vnode names resemble self.hostname[#]
+        (vnode_comments, failure) = \
+            fetch_vnode_comments(pbs.event().vnode_list.keys(),
+                                 timeout=self.cfg['server_timeout'])
+        if failure:
+            pbs.logmsg(pbs.EVENT_ERROR,
+                       '%s: Failed contacting server for vnode comments'
+                       % caller_name())
+            pbs.logmsg(pbs.EVENT_ERROR, '%s: Not bringing vnodes offline'
+                       % caller_name())
+            return
         match_found = False
         for vnode_name in pbs.event().vnode_list:
             if (vnode_name == self.hostname or
                     re.match(self.hostname + r'\[.*\]', vnode_name)):
                 pbs.event().vnode_list[vnode_name].state = pbs.ND_OFFLINE
-                pbs.event().vnode_list[vnode_name].comment = self.offline_msg
+                vnode_comment = vnode_comments[vnode_name]
+                if vnode_comment:
+                    if not self.offline_msg in vnode_comment:
+                        vnode_comment += " " + self.offline_msg
+                else:
+                    vnode_comment = self.offline_msg
+                pbs.event().vnode_list[vnode_name].comment = vnode_comment
                 pbs.logmsg(pbs.EVENT_DEBUG2, '%s: %s; offlining %s' %
                            (caller_name(), self.offline_msg, vnode_name))
                 match_found = True
@@ -2788,11 +2813,6 @@ class NodeUtils(object):
         # is brought back online
         pbs.logmsg(pbs.EVENT_DEBUG4, '%s: Offline file: %s' %
                    (caller_name(), self.offline_file))
-        if os.path.isfile(self.offline_file):
-            pbs.logmsg(pbs.EVENT_DEBUG2,
-                       '%s: Offline file already exists, not overwriting' %
-                       caller_name())
-            return
         try:
             # Write a timestamp so that exechost_periodic can avoid
             # cleaning up before this event has sent updates to server
@@ -2845,14 +2865,18 @@ class NodeUtils(object):
             return
         # Bring vnodes online that this hook has taken offline
         for vnode_name in vnode_comments:
-            if vnode_comments[vnode_name] != self.offline_msg:
+            if not self.offline_msg in vnode_comments[vnode_name]:
                 pbs.logmsg(pbs.EVENT_DEBUG, ('%s: Comment for vnode %s '
                                              + 'was not set by this hook')
                            % (caller_name(), vnode_name))
                 continue
             vnode = pbs.event().vnode_list[vnode_name]
             vnode.state = pbs.ND_FREE
-            vnode.comment = None
+            vnode_comment = vnode_comments[vnode_name]\
+                .replace(self.offline_msg, "").strip()
+            if len(vnode_comment) == 0:
+                vnode_comment = None
+            vnode.comment = vnode_comment
             pbs.logmsg(pbs.EVENT_DEBUG,
                        '%s: Vnode %s will be brought back online' %
                        (caller_name(), vnode_name))
@@ -3012,12 +3036,41 @@ class CgroupUtils(object):
                        % (str(filename), msg.strip()))
             if filename is None:
                 return
-            with open(filename, 'a') as desc:
+            # sticky bit requires leaving out os.O_CREAT
+            fd = os.open(filename, os.O_APPEND|os.O_WRONLY)
+            with os.fdopen(fd, 'a') as desc:
                 desc.write(msg)
         except Exception:
             # tough luck for user, but not fatal to system
             # Note: sometimes normal (e.g. interactive jobs)
             pass
+
+    def set_diag_messages(self, resc_used, msg, concate):
+        """
+        Sets the 'diag_messages' resource to msg. A json format of msg
+        is required in order to merge msgs from sis moms and primary mom.
+        Settting concate=true concates multiple string values of the
+        same dict key into one.
+        """
+        try:
+            json_msg = json.loads(msg)
+        except Exception:
+            json_msg = {}
+        if 'diag_messages' not in resc_used:
+            resc_used['diag_messages'] = json.dumps(json_msg)
+        elif concate:
+            try:
+                json_resc = json.loads(resc_used['diag_messages'])
+            except Exception:
+                json_resc = {}
+            for k in json_msg:
+                if k in json_resc.keys() and not json_msg[k] in json_resc[k]:
+                    json_resc[k] += f", {json_msg[k]}"
+                else:
+                    json_resc[k] = json_msg[k]
+            resc_used['diag_messages'] = json.dumps(json_resc)
+        else:
+            resc_used['diag_messages'] = json.dumps(json_msg)
 
     def _target_subsystems(self):
         """
@@ -3881,7 +3934,7 @@ class CgroupUtils(object):
             # Note: some versions prepend "Version=", other versions
             # add a more precise version in parentheses after a space
             out_split = stringified_output(out).splitlines()
-            ver = int(re.sub(r'Version=\D*(\d+)', r'\1',
+            ver = int(re.sub(r'Version=\D*(\d+).*', r'\1',
                              out_split[0].split()[0]))
         except Exception:
             # Note we also get here if we can't decode an int version
@@ -3976,7 +4029,9 @@ class CgroupUtils(object):
         for filename in glob.glob(pattern):
             try:
                 with open(filename, 'r') as desc:
-                    entries = desc.readline().split(' ')
+                    line = desc.readline()
+                    # valid columns are \(.+\) or [^\s]+
+                    entries = re.split(r'\s+(\(.+\)|[^\s]+)\s+', line)
                     if int(entries[5]) != sid:
                         continue
                     if check_tasks:
@@ -4908,6 +4963,10 @@ class CgroupUtils(object):
             pbs.logmsg(pbs.EVENT_DEBUG4, '%s: Job %s is not running' %
                        (caller_name(), jobid))
             return
+        if pbs.event().type in [pbs.EXECHOST_PERIODIC, pbs.EXECJOB_EPILOGUE]:
+            # Initialize diag_messages in order to be able
+            # to merge msgs only from sisters
+            self.set_diag_messages(resc_used, '{}', True)
         # Sort the subsystems so that we consistently look at the subsystems
         # in the same order every time
         self.subsystems.sort()
@@ -4936,6 +4995,13 @@ class CgroupUtils(object):
                             self.write_to_stderr(pbs.event().job,
                                                  "Cgroup mem limit "
                                                  "exceeded: %s\n" % (err_msg))
+                        if pbs.event().type in \
+                           [pbs.EXECHOST_PERIODIC, pbs.EXECJOB_EPILOGUE]:
+                            self.set_diag_messages(resc_used, '{"%s":'
+                                                   '"Cgroup mem limit '
+                                                   'exceeded"}'
+                                                   % pbs.get_local_nodename(),
+                                                   True)
             elif subsys == 'memsw':
                 max_vmem = self._get_max_memsw_usage(jobid)
                 if max_vmem is None:
@@ -4962,6 +5028,13 @@ class CgroupUtils(object):
                             self.write_to_stderr(pbs.event().job,
                                                  "Cgroup memsw limit "
                                                  "exceeded: %s" % (err_msg))
+                        if pbs.event().type in \
+                           [pbs.EXECHOST_PERIODIC, pbs.EXECJOB_EPILOGUE]:
+                            self.set_diag_messages(resc_used, '{"%s":'
+                                                   '"Cgroup memsw limit '
+                                                   'exceeded"}'
+                                                   % pbs.get_local_nodename(),
+                                                   True)
             elif subsys == 'hugetlb':
                 max_hpmem = self._get_max_hugetlb_usage(jobid)
                 if max_hpmem is None:
@@ -4982,6 +5055,13 @@ class CgroupUtils(object):
                         self.write_to_stderr(pbs.event().job,
                                              "Cgroup hugetlb limit "
                                              "exceeded: %s" % (err_msg))
+                    if pbs.event().type in \
+                       [pbs.EXECHOST_PERIODIC, pbs.EXECJOB_EPILOGUE]:
+                        self.set_diag_messages(resc_used, '{"%s":'
+                                               '"Cgroup hugetlb limit '
+                                               'exceeded"}'
+                                               % pbs.get_local_nodename(),
+                                               True)
                 resc_used['hpmem'] = pbs.size(convert_size(max_hpmem, 'kb'))
                 pbs.logjobmsg(jobid, '%s: Hugepage usage: %s' %
                               (caller_name(), resc_used['hpmem']))
@@ -5294,7 +5374,7 @@ class CgroupUtils(object):
                 self.assigned_resources = self._get_assigned_cgroup_resources()
         if not assigned:
             pbs.logmsg(pbs.EVENT_DEBUG2, '%s: Assignment of resources failed '
-                       'for %s, attempting cleanup' % (caller_name, jobid))
+                       'for %s, attempting cleanup' % (caller_name(), jobid))
             # Cleanup cgroups for jobs not present on this node
             jobdict = node.gather_jobs_on_node(cgroup)
             if jobdict and jobid in jobdict:

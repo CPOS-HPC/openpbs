@@ -537,6 +537,7 @@ void
 open_server_conns(void)
 {
 	sigset_t prevsigs;
+	sigset_t tmpsigs;
 
 	while (1) {
 		sigemptyset(&prevsigs);
@@ -554,7 +555,7 @@ open_server_conns(void)
 				goto unmask_continue;
 		}
 		clust_secondary_sock = pbs_connect(NULL);
-		if (clust_secondary_sock < 0)
+		if (clust_secondary_sock < 0 || clust_primary_sock == clust_secondary_sock)
 			goto unmask_continue;
 
 		if (pbs_register_sched(sc_name, clust_primary_sock, clust_secondary_sock) != 0) {
@@ -568,11 +569,19 @@ open_server_conns(void)
 		break;
 
 	unmask_continue:
-		if (sigprocmask(SIG_SETMASK, &prevsigs, NULL) == -1)
+		tmpsigs = prevsigs;
+		/* allow blocked signals while waiting for connection */
+		for (auto &sig : sigstoblock) {
+			sigdelset(&tmpsigs, sig);
+		}
+
+		if (sigprocmask(SIG_SETMASK, &tmpsigs, NULL) == -1)
 			log_err(errno, __func__, "sigprocmask(SIG_SETMASK)");
 
 		/* wait for 2s for not to burn too much CPU, and then retry connection */
 		sleep(2);
+		if (sigprocmask(SIG_SETMASK, &prevsigs, NULL) == -1)
+			log_err(errno, __func__, "sigprocmask(SIG_SETMASK)");
 		continue;
 	}
 	log_eventf(PBSEVENT_ADMIN | PBSEVENT_FORCE, PBS_EVENTCLASS_SCHED,
@@ -822,7 +831,7 @@ sched_main(int argc, char *argv[], schedule_func sched_ptr)
 	segv_start_time = segv_last_time = time(NULL);
 
 	opterr = 0;
-	while ((c = getopt(argc, argv, "lL:NI:d:p:c:nt:P")) != EOF) {
+	while ((c = getopt(argc, argv, "lL:NI:d:p:c:nt:")) != EOF) {
 		switch (c) {
 			case 'l':
 #ifdef _POSIX_MEMLOCK

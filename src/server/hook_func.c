@@ -229,7 +229,7 @@ extern pbs_list_head svr_execjob_preresume_hooks;
 extern time_t time_now;
 extern struct python_interpreter_data svr_interp_data;
 extern pbs_list_head task_list_event;
-extern struct work_task *add_mom_deferred_list(int stream, mominfo_t *minfo, void (*func)(), char *msgid, void *parm1, void *parm2);
+extern struct work_task *add_mom_deferred_list(int stream, mominfo_t *minfo, void (*func)(struct work_task *), char *msgid, void *parm1, void *parm2);
 
 extern char *path_rescdef;
 extern char *path_hooks_rescdef;
@@ -962,8 +962,17 @@ mgr_hook_delete(struct batch_request *preq)
 
 	phook = find_hook(hookname);
 
-	if ((phook == NULL) || phook->pending_delete) {
+	if (phook == NULL) {
 		snprintf(hook_msg, sizeof(hook_msg), "%s does not exist!",
+			 hookname);
+		log_event(PBSEVENT_ADMIN, PBS_EVENTCLASS_HOOK, LOG_INFO,
+			  hookname, hook_msg);
+		reply_text(preq, PBSE_HOOKERROR, hook_msg);
+		return;
+	}
+
+	if (phook->pending_delete) {
+		snprintf(hook_msg, sizeof(hook_msg), "%s is pending delete!",
 			 hookname);
 		log_event(PBSEVENT_ADMIN, PBS_EVENTCLASS_HOOK, LOG_INFO,
 			  hookname, hook_msg);
@@ -3875,6 +3884,8 @@ process_hooks(struct batch_request *preq, char *hook_msg, size_t msg_len,
 	int num_run = 0;
 	int rc = 1;
 	int event_initialized = 0;
+	conn_t *conn = NULL;
+	char *hostname = NULL;
 
 	if (!svr_interp_data.interp_started) {
 		log_event(PBSEVENT_DEBUG3, PBS_EVENTCLASS_HOOK,
@@ -3909,9 +3920,8 @@ process_hooks(struct batch_request *preq, char *hook_msg, size_t msg_len,
 		req_ptr.rq_manage = (struct rq_manage *) &preq->rq_ind.rq_modify;
 		head_ptr = &svr_modifyjob_hooks;
 		/* Modifyjob hooks not run if requester is the scheduler */
-		if ((preq->rq_user != NULL) && (strcmp(preq->rq_user, PBS_SCHED_DAEMON_NAME) == 0) && (pbs_conf.sched_modify_event == 0)) {
+		if ((preq->rq_user[0] != '\0') && (strcmp(preq->rq_user, PBS_SCHED_DAEMON_NAME) == 0) && (pbs_conf.sched_modify_event == 0))
 			return (2);
-		}
 	} else if (preq->rq_type == PBS_BATCH_MoveJob) {
 		hook_event = HOOK_EVENT_MOVEJOB;
 		req_ptr.rq_move = (struct rq_move *) &preq->rq_ind.rq_move;
@@ -4029,7 +4039,12 @@ process_hooks(struct batch_request *preq, char *hook_msg, size_t msg_len,
 			num_run++;
 			continue;
 		}
-		rc = server_process_hooks(preq->rq_type, preq->rq_user, preq->rq_host, phook,
+		if (preq->rq_conn >= 0 && (conn = get_conn(preq->rq_conn)) != NULL) {
+			hostname = conn->cn_physhost;
+		} else {
+			hostname = preq->rq_host;
+		}
+		rc = server_process_hooks(preq->rq_type, preq->rq_user, hostname, phook,
 					  hook_event, pjob, &req_ptr, hook_msg, msg_len, pyinter_func,
 					  &num_run, &event_initialized);
 		pbs_python_ext_free_global_dict(phook->script);
@@ -5498,7 +5513,7 @@ check_for_latest_action(mominfo_t *minfo, mom_hook_action_t *pact, int j, int ev
 	for (i = 0; i < ((mom_svrinfo_t *) minfo->mi_data)->msr_num_action; i++) {
 		pact2 = ((mom_svrinfo_t *) minfo->mi_data)->msr_action[i];
 		if (pact2 && (i != j) && (pact2->tid > pact->tid) && (pact2->action & event) &&
-		    pact2->hookname && (strcmp(pact2->hookname, pact->hookname) == 0)) {
+		    pact2->hookname[0] && (strcmp(pact2->hookname, pact->hookname) == 0)) {
 			return 1;
 		}
 	}
@@ -5554,7 +5569,7 @@ post_sendhookTPP(struct work_task *pwt)
 		snprintf(log_buffer, sizeof(log_buffer),
 			 "%s reply (tid=%lld) not from current "
 			 "batch of hook updates (tid=%lld) from mhost=%s",
-			 __func__, tid, g_sync_hook_tid, minfo->mi_host ? minfo->mi_host : "");
+			 __func__, tid, g_sync_hook_tid, minfo->mi_host[0] ? minfo->mi_host : "");
 		log_event(PBSEVENT_DEBUG3, PBS_EVENTCLASS_SERVER, LOG_INFO, __func__, log_buffer);
 		return; /* return now as info->index no longer valid */
 	}
@@ -6867,6 +6882,7 @@ get_server_hook_results(char *input_file, int *accept_flag, int *reject_flag, ch
 					} else {
 						mgr_log_attr(msg_man_set, plist,
 							     PBS_EVENTCLASS_NODE, pnode->nd_name, NULL);
+						pnode->nd_modified = 1;
 					}
 				}
 				free_svrattrl(plist);
@@ -6985,7 +7001,7 @@ post_server_periodic_hook(struct work_task *ptask)
 				 "periodic", phook->hook_name);
 			log_event(PBSEVENT_DEBUG2, PBS_EVENTCLASS_HOOK,
 				  LOG_ERR, phook->hook_name, log_buffer);
-			if ((reject_msg != NULL) && (reject_msg[0] != '\0')) {
+			if (reject_msg[0] != '\0') {
 				snprintf(log_buffer, sizeof(log_buffer), "%s",
 					 reject_msg);
 				/* log also the custom reject message */

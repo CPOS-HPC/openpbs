@@ -60,10 +60,10 @@
 #include "pbs_share.h"
 #include <pwd.h>
 #include <stdlib.h>
-#include "pbs_json.h"
 #include "pbs_internal.h"
 #include "libutil.h"
 #include <arpa/inet.h>
+#include "pbs_json.h"
 
 #if TCL_QSTAT
 #include <sys/stat.h>
@@ -76,7 +76,6 @@ extern char *tcl_atrsep;
 /* default server */
 char *def_server;
 
-static void states();
 static char *cvtResvstate(char *);
 static int cmp_est_time(struct batch_status *a, struct batch_status *b);
 char *cnvt_est_start_time(char *start_time, int shortform);
@@ -107,6 +106,8 @@ char *cnvt_est_start_time(char *start_time, int shortform);
 #define DISPLAY_TRUNC_CHAR '*'
 
 #define NUML 5
+#define MAX_ATTRS 64
+#define MAX_RES 64
 
 static struct attrl basic_attribs[] = {
 	{&basic_attribs[1],
@@ -154,6 +155,53 @@ enum output_format_enum {
 	FORMAT_MAX
 };
 
+enum batch_status_item_type {
+	BATCH_ITEM_DEFAULT=0,
+	BATCH_ITEM_IS_STRING,
+	BATCH_ITEM_IS_NUMBER,
+	BATCH_ITEM_IS_ATTR_V,
+	BATCH_ITEM_IS_RESOURCE
+};
+
+/**
+ * @brief
+ *	triage the json_type of a batch_item, identify it's type
+ *
+ * @param[in] string - ( batch_item -> name )
+ * @param[in] string - ( batch_item -> resource ) 
+ *
+ * @return enum BATCH_ITEM_* 
+ * 
+ */
+
+int batch_item_json_type_triage (const char *name, const char *resource)
+{
+	if (resource)
+		return BATCH_ITEM_IS_RESOURCE; 
+	struct name_type_mappings {
+		char *name;
+		int type; 
+	};
+	typedef struct name_type_mappings name_map_t;
+	/* keep it local */ 
+	const static name_map_t name_type_map[] = {
+		{ATTR_v, BATCH_ITEM_IS_ATTR_V},
+		{ATTR_N, BATCH_ITEM_IS_STRING},
+		{ATTR_project, BATCH_ITEM_IS_STRING},
+		{ATTR_A, BATCH_ITEM_IS_STRING}
+	};
+
+	for (int i = 0; i < sizeof(name_type_map) / sizeof(name_type_map[0]); ++i) {
+		if (!strcmp(name,name_type_map[i].name)) {
+			return name_type_map[i].type;
+		}
+	}
+  
+	return BATCH_ITEM_DEFAULT;
+}
+
+
+
 /* This array contains the names users may specify for output format. */
 static char *output_format_names[] = {"default", "dsv", "json", NULL};
 
@@ -163,6 +211,8 @@ static char *delimiter = "\n";
 static char *prev_resc_name = NULL;
 static int first_stat = 1;
 static int conn;
+static json_data *json_root = NULL; /* root of json structure */
+static json_data *json_prev_resc = NULL;
 
 static struct attrl *display_attribs = &basic_attribs[0];
 
@@ -399,7 +449,7 @@ exit_qstat(char *msg)
  *
  */
 void
-prt_attr(char *name, char *resource, char *value, int one_line)
+prt_attr(char *name, char *resource, char *value, int one_line, json_data * json_obj)
 {
 	int first = 1;
 	int len = 0;
@@ -409,68 +459,80 @@ prt_attr(char *name, char *resource, char *value, int one_line)
 	char *val = NULL;
 	char *buf = NULL;
 	char *temp = NULL;
+	json_data *json_attr = NULL;
+	int item_type = 0;
 
 	if (value == NULL)
 		return;
 	switch (output_format) {
-		case FORMAT_JSON:
-			if (strcmp(name, ATTR_v) == 0) {
-				if (add_json_node(JSON_OBJECT, JSON_NULL, JSON_NOVALUE, name, NULL) == NULL)
-					exit_qstat("out of memory");
-				buf = strdup(value);
-				temp = buf;
-				if (buf == NULL)
-					exit_qstat("out of memory");
-				while (*value) {
-					/* value is split based on comma and each key-value is stored in keyvalpair.
+	case FORMAT_JSON:
+		item_type = batch_item_json_type_triage (name, resource);
+		switch (item_type) {
+		case BATCH_ITEM_IS_ATTR_V:
+			if ((json_attr = pbs_json_create_object()) == NULL)
+				exit_qstat("json error");
+			pbs_json_insert_item(json_obj, name, json_attr);
+			buf = strdup(value);
+			temp = buf;
+			if (buf == NULL)
+				exit_qstat("out of memory");
+			while (*value) {
+				/* value is split based on comma and each key-value is stored in keyvalpair.
 				 * If the value contains an escaped comma, only the comma is copied to keyvalpair.
 				 * Then separated into key and value based on the first '=' */
-					key = buf;
-					val = NULL;
-					while (!(*value == *comma || *value == '\0')) {
-						if (*value == ESC_CHAR && *(value + 1) == *comma)
-							value++;
-						if (!val && *value == '=') {
-							*buf++ = '\0';
-							val = buf;
-							value++;
-						}
+				key = buf;
+				val = NULL;
+				while (!(*value == *comma || *value == '\0')) {
+					if (*value == ESC_CHAR && *(value + 1) == *comma)
+						value++;
+					if (!val && *value == '=') {
+						*buf++ = '\0';
+						val = buf;
+						value++;
+					} else {
 						*buf++ = *value++;
 					}
-					*buf = '\0';
-					if (add_json_node(JSON_VALUE, JSON_NULL, JSON_ESCAPE, key, val) == NULL)
-						exit_qstat("out of memory");
-					if (*value != '\0')
-						value++;
 				}
-				if (add_json_node(JSON_OBJECT_END, JSON_NULL, JSON_NOVALUE, NULL, NULL) == NULL)
-					exit_qstat("out of memory");
-				free(temp);
-			} else {
-				if (resource) {
-					if (prev_resc_name && strcmp(prev_resc_name, name) != 0) {
-						if (add_json_node(JSON_OBJECT_END, JSON_NULL, JSON_NOVALUE, NULL, NULL) == NULL)
-							exit_qstat("out of memory");
-						prev_resc_name = NULL;
-					}
-					if (prev_resc_name == NULL || strcmp(prev_resc_name, name) != 0) {
-						if (add_json_node(JSON_OBJECT, JSON_NULL, JSON_NOVALUE, name, NULL) == NULL)
-							exit_qstat("out of memory");
-						prev_resc_name = name;
-					}
-					if (add_json_node(JSON_VALUE, JSON_NULL, JSON_ESCAPE, resource, value) == NULL)
-						exit_qstat("out of memory");
-				} else {
-					if (prev_resc_name) {
-						if (add_json_node(JSON_OBJECT_END, JSON_NULL, JSON_NOVALUE, NULL, NULL) == NULL)
-							exit_qstat("out of memory");
-						prev_resc_name = NULL;
-					}
-					if (add_json_node(JSON_VALUE, JSON_NULL, JSON_ESCAPE, name, value) == NULL)
-						exit_qstat("out of memory");
-				}
+				*buf = '\0';
+				if (pbs_json_insert_parsed(json_attr, key, val, 0))
+					exit_qstat("json error");
+				if (*value != '\0')
+					value++;
 			}
+			free(temp);
 			break;
+		case BATCH_ITEM_IS_RESOURCE:
+			if (prev_resc_name && strcmp(prev_resc_name, name) != 0) {
+				prev_resc_name = NULL;
+			}
+			if (prev_resc_name == NULL || strcmp(prev_resc_name, name) != 0) {
+				if ((json_prev_resc = pbs_json_create_object()) == NULL)
+					exit_qstat("json error");
+				pbs_json_insert_item(json_obj, name, json_prev_resc);
+				prev_resc_name = name;
+			}
+			if (pbs_json_insert_parsed(json_prev_resc, resource, value, 0))
+				exit_qstat("json error");
+			break;
+		case BATCH_ITEM_IS_STRING:
+			if (prev_resc_name) {
+				json_prev_resc = NULL;
+				prev_resc_name = NULL;
+			}
+			if (pbs_json_insert_string(json_obj, name, value))
+				exit_qstat("json error");
+			break;
+		case BATCH_ITEM_IS_NUMBER:
+			/* skip to default parser */ 
+		default:
+			if (prev_resc_name) {
+				json_prev_resc = NULL;
+				prev_resc_name = NULL;
+			}
+			if (pbs_json_insert_parsed(json_obj, name, value, 0))
+				exit_qstat("json error");
+		}
+		break;
 
 		case FORMAT_DSV:
 			buf = escape_delimiter(value, delimiter, ESC_CHAR);
@@ -1314,6 +1376,8 @@ display_statjob(struct batch_status *status, struct batch_status *prtheader, int
 	char long_name[NAMEL + 1] = {'\0'};
 	char *cmdargs = NULL;
 	char *hpcbp_executable;
+	json_data *json_jobs = NULL;
+	json_data *json_job = NULL;
 
 	if (wide) {
 		sprintf(format, "%%-%ds %%-%ds %%-%ds  %%%ds %%%ds %%-%ds\n",
@@ -1356,8 +1420,9 @@ display_statjob(struct batch_status *status, struct batch_status *prtheader, int
 	}
 
 	if (output_format == FORMAT_JSON && first_stat) {
-		if (add_json_node(JSON_OBJECT, JSON_NULL, JSON_FULLESCAPE, "Jobs", NULL) == NULL)
+		if ((json_jobs = pbs_json_create_object()) == NULL)
 			return 1;
+		pbs_json_insert_item(json_root, "Jobs", json_jobs);
 		first_stat = 0;
 	}
 	p = status;
@@ -1374,12 +1439,15 @@ display_statjob(struct batch_status *status, struct batch_status *prtheader, int
 		location = NULL;
 		hpcbp_executable = NULL;
 		prev_resc_name = NULL;
+		json_job = NULL;
 		if (full) {
 			if (output_format == FORMAT_DSV || output_format == FORMAT_DEFAULT)
 				printf("Job Id: %s%s", p->name, delimiter);
-			else if (output_format == FORMAT_JSON)
-				if (add_json_node(JSON_OBJECT, JSON_NULL, JSON_NOVALUE, p->name, NULL) == NULL)
+			else if (output_format == FORMAT_JSON) {
+				if ((json_job = pbs_json_create_object()) == NULL)
 					return 1;
+				pbs_json_insert_item(json_jobs, p->name, json_job);
+			}
 			a = p->attribs;
 			while (a != NULL) {
 				if (a->name != NULL) {
@@ -1407,19 +1475,19 @@ display_statjob(struct batch_status *status, struct batch_status *prtheader, int
 							 * Use a stack variable instead.
 							 */
 							char noval[] = "UNKNOWN";
-							prt_attr(a->name, a->resource, noval, alt_opt & ALT_DISPLAY_w);
+							prt_attr(a->name, a->resource, noval, alt_opt & ALT_DISPLAY_w, json_job);
 						} else {
 							char time_buffer[32];
 							pbs_strncpy(time_buffer, ctime(&epoch), sizeof(time_buffer));
 							time_buffer[strlen(time_buffer) - 1] = '\0';
-							prt_attr(a->name, a->resource, time_buffer, alt_opt & ALT_DISPLAY_w);
+							prt_attr(a->name, a->resource, time_buffer, alt_opt & ALT_DISPLAY_w, json_job);
 						}
 					} else if (strcmp(a->name, ATTR_resv_state) == 0) {
-						prt_attr(a->name, a->resource, cvtResvstate(a->value), alt_opt & ALT_DISPLAY_w);
+						prt_attr(a->name, a->resource, cvtResvstate(a->value), alt_opt & ALT_DISPLAY_w, json_job);
 					} else if (strcmp(a->name, ATTR_submit_arguments) == 0) {
 						if (decode_xml_arg_list_str((a->value), &cmdargs) == -1)
 							exit_qstat("out of memory");
-						prt_attr(a->name, a->resource, cmdargs, alt_opt & ALT_DISPLAY_w);
+						prt_attr(a->name, a->resource, cmdargs, alt_opt & ALT_DISPLAY_w, json_job);
 						free(cmdargs);
 					} else if (strcmp(a->name, ATTR_executable) == 0) {
 						/*
@@ -1433,10 +1501,10 @@ display_statjob(struct batch_status *status, struct batch_status *prtheader, int
 							exit_qstat("out of memory");
 						(void) sprintf(hpcbp_executable, "<%s>%s</%s>",
 							       HPCBP_EXEC_TAG, a->value, HPCBP_EXEC_TAG);
-						prt_attr(a->name, a->resource, hpcbp_executable, alt_opt & ALT_DISPLAY_w);
+						prt_attr(a->name, a->resource, hpcbp_executable, alt_opt & ALT_DISPLAY_w, json_job);
 						free(hpcbp_executable);
 					} else {
-						prt_attr(a->name, a->resource, a->value, alt_opt & ALT_DISPLAY_w);
+						prt_attr(a->name, a->resource, a->value, alt_opt & ALT_DISPLAY_w, json_job);
 					}
 				}
 				a = a->next;
@@ -1445,13 +1513,6 @@ display_statjob(struct batch_status *status, struct batch_status *prtheader, int
 			}
 			if (output_format == FORMAT_DEFAULT)
 				printf("%s", delimiter);
-			else if (output_format == FORMAT_JSON) {
-				if (prev_resc_name != NULL)
-					if (add_json_node(JSON_OBJECT_END, JSON_NULL, JSON_NOVALUE, NULL, NULL) == NULL)
-						return 1;
-				if (add_json_node(JSON_OBJECT_END, JSON_NULL, JSON_NOVALUE, NULL, NULL) == NULL)
-					return 1;
-			}
 		} else {
 			if (p->name != NULL) {
 				c = p->name;
@@ -1610,6 +1671,57 @@ display_statjob(struct batch_status *status, struct batch_status *prtheader, int
 }
 
 #define TYPEL 4
+/**
+ * @brief
+ *      Helper function to accumulate new-type restriction to a running string
+ *
+ * @param[in] keys - array of  keys
+ * @param[in] values - array of values corresponding to each key
+ * @param[in] count - pointer to current number of unqiue keys stored in keys/values
+ * @param[in] max - maximum allowed number of unique keys 
+ * @param[in] key - new key to process 
+ * @param[in] val - value associated with the key to accumulate 
+ *
+ */
+static void accumulate_restriction(char **keys, char **values, int *count, int max, const char *key, const char *val) {
+	/* check NULL-ness of parameters*/
+	if (!keys || !values || !count || !key || !val) {
+		exit_qstat("accumulate_restriction: NULL key or value");
+	}
+	for (int i = 0; i < *count; i++) {
+		/* check if key already exists */
+		if (strcmp(keys[i], key) == 0) {
+			size_t new_len = strlen(values[i]) + strlen(val) + 2; /* ",\0" */
+			char *new_buf = malloc(new_len);
+			if (!new_buf) {
+				exit_qstat("out of memory");
+			}
+			snprintf(new_buf, new_len, "%s,%s", values[i], val); /* append to running output */
+			free(values[i]);
+			values[i] = new_buf;
+			return;
+		}
+	}
+
+	/* first time restriction seen, create new key */
+	if (*count < max) {
+		char *new_key = strndup(key, strlen(key) + 1);
+		if (!new_key) {
+			exit_qstat("out of memory");
+		}
+
+		char *new_val = strndup(val, strlen(val) + 1);
+		if (!new_val) {
+			free(new_key);
+			exit_qstat("out of memory");
+		}
+
+		/* assign values*/
+		keys[*count] = new_key;
+		values[*count] = new_val;
+		(*count)++;
+	}
+}
 
 /**
  * @brief
@@ -1644,6 +1756,8 @@ display_statque(struct batch_status *status, int prtheader, int full, int alt_op
 	char ext[NUML + 1];
 	char *type;
 	char format[80];
+	json_data *json_queues = NULL;
+	json_data *json_queue = NULL;
 
 	sprintf(format, "%%-%ds %%%ds %%%ds %%%ds %%%ds %%%ds %%%ds %%%ds %%%ds %%%ds %%%ds %%-%ds\n",
 		NAMEL, NUML, NUML, 3, 3, NUML,
@@ -1655,8 +1769,9 @@ display_statque(struct batch_status *status, int prtheader, int full, int alt_op
 	}
 
 	if (output_format == FORMAT_JSON && first_stat) {
-		if (add_json_node(JSON_OBJECT, JSON_NULL, JSON_FULLESCAPE, "Queue", NULL) == NULL)
+		if ((json_queues = pbs_json_create_object()) == NULL)
 			return 1;
+		pbs_json_insert_item(json_root, "Queue", json_queues);
 		first_stat = 0;
 	}
 	p = status;
@@ -1674,33 +1789,62 @@ display_statque(struct batch_status *status, int prtheader, int full, int alt_op
 		strcpy(ext, "0");
 		type = "not defined";
 		prev_resc_name = NULL;
+
+		char *attr_names[MAX_ATTRS] = {0};
+		char *attr_values[MAX_ATTRS] = {0};
+		int attr_count = 0;
+
+		char *res_new_type_name = NULL;
+		char *res_names[MAX_RES] = {0};
+		char *res_values[MAX_RES] = {0};
+		int res_count = 0;
+
 		if (full) {
 			if (output_format == FORMAT_DSV || output_format == FORMAT_DEFAULT)
 				printf("Queue: %s%s", p->name, delimiter);
 			else if (output_format == FORMAT_JSON) {
-				if (add_json_node(JSON_OBJECT, JSON_NULL, JSON_NOVALUE, p->name, NULL) == NULL)
+				if ((json_queue = pbs_json_create_object()) == NULL)
 					return 1;
+				pbs_json_insert_item(json_queues, p->name, json_queue);
 			}
 			a = p->attribs;
 			while (a != NULL) {
 				if (a->name != NULL) {
-					prt_attr(a->name, a->resource, a->value,
-						 alt_opt & ALT_DISPLAY_w);
+					if (output_format == FORMAT_JSON && a->value[0] == '[' && strchr(a->value, '=') != NULL && a->value[strlen(a->value)-1] == ']') { /* new type queue restriction */
+						if (a->resource) { /* resource + new type queue restriction + json */
+							accumulate_restriction(res_names, res_values, &res_count, MAX_RES, a->resource, a->value);
+							res_new_type_name = a->name;
+						}
+						else { /* new type but not a sub resource */
+							accumulate_restriction(attr_names, attr_values, &attr_count, MAX_ATTRS, a->name, a->value);
+						}
+					} else { /* not new-type queue restriction */
+						prt_attr(a->name, a->resource, a->value,
+							alt_opt & ALT_DISPLAY_w, json_queue);
+					}
 				}
 				a = a->next;
 				if (a)
 					printf("%s", delimiter);
 			}
-			if (output_format == FORMAT_DEFAULT) {
-				printf("%s", delimiter);
-			} else if (output_format == FORMAT_JSON) {
-				/* end the resource node, if it exists */
-				if (prev_resc_name != NULL)
-					if (add_json_node(JSON_OBJECT_END, JSON_NULL, JSON_NOVALUE, NULL, NULL) == NULL)
-						return 1;
-				if (add_json_node(JSON_OBJECT_END, JSON_NULL, JSON_NOVALUE, NULL, NULL) == NULL)
-					return 1;
+			if (attr_count > 0) { /* new type restriction */
+				for (int i = 0; i < attr_count; i++) {
+					pbs_json_insert_string(json_queue, attr_names[i], attr_values[i]);
+					free(attr_names[i]);
+					free(attr_values[i]);
+				}
 			}
+			if (res_count > 0) { /* new type restiction + resource type */
+				json_data *json_obj = pbs_json_create_object();
+				for (int i = 0; i < res_count; i++) {
+					pbs_json_insert_string(json_obj, res_names[i], res_values[i]);
+					free(res_names[i]);
+					free(res_values[i]);
+				}
+				pbs_json_insert_item(json_queue, res_new_type_name, json_obj);
+			}
+			if (output_format == FORMAT_DEFAULT)
+				printf("%s", delimiter);
 		} else {
 			if (p->name != NULL) {
 				l = strlen(p->name);
@@ -1797,6 +1941,8 @@ display_statserver(struct batch_status *status, int prtheader, int full, int alt
 	char ext[NUML + 1];
 	char *stats;
 	char format[80];
+	json_data *json_servers = NULL;
+	json_data *json_server = NULL;
 
 	sprintf(format, "%%-%ds %%%ds %%%ds %%%ds %%%ds %%%ds %%%ds %%%ds %%%ds %%-%ds\n",
 		NAMEL, NUML, NUML, NUML, NUML, NUML, NUML, NUML, NUML, STATUSL);
@@ -1807,8 +1953,9 @@ display_statserver(struct batch_status *status, int prtheader, int full, int alt
 	}
 
 	if (output_format == FORMAT_JSON && first_stat) {
-		if (add_json_node(JSON_OBJECT, JSON_NULL, JSON_NOVALUE, "Server", NULL) == NULL)
+		if ((json_servers = pbs_json_create_object()) == NULL)
 			return 1;
+		pbs_json_insert_item(json_root, "Server", json_servers);
 		first_stat = 0;
 	}
 	p = status;
@@ -1826,25 +1973,19 @@ display_statserver(struct batch_status *status, int prtheader, int full, int alt
 		if (full) {
 			if (output_format == FORMAT_DSV || output_format == FORMAT_DEFAULT)
 				printf("Server: %s%s", p->name, delimiter);
-			else if (output_format == FORMAT_JSON)
-				if (add_json_node(JSON_OBJECT, JSON_NULL, JSON_NOVALUE, p->name, NULL) == NULL)
+			else if (output_format == FORMAT_JSON) {
+				if ((json_server = pbs_json_create_object()) == NULL)
 					return 1;
+				pbs_json_insert_item(json_servers, p->name, json_server);
+			}
 			a = p->attribs;
 			while (a != NULL) {
 				if (a->name != NULL) {
-					prt_attr(a->name, a->resource, a->value, alt_opt & ALT_DISPLAY_w);
+					prt_attr(a->name, a->resource, a->value, alt_opt & ALT_DISPLAY_w, json_server);
 				}
 				a = a->next;
 				if ((a || output_format == FORMAT_DEFAULT))
 					printf("%s", delimiter);
-				else if (output_format == FORMAT_JSON) {
-					if (prev_resc_name != NULL)
-						if (add_json_node(JSON_OBJECT_END, JSON_NULL, JSON_NOVALUE, NULL,
-								  NULL) == NULL)
-							return 1;
-					if (add_json_node(JSON_OBJECT_END, JSON_NULL, JSON_NOVALUE, NULL, NULL) == NULL)
-						return 1;
-				}
 			}
 		} else {
 			if (p->name != NULL) {
@@ -2693,7 +2834,7 @@ main(int argc, char **argv, char **envp) /* qstat */
 		fprintf(stderr, "%s", conflict);
 		errflg++;
 	}
-	if (!(output_format == FORMAT_DEFAULT || f_opt)) {
+	if (!(output_format == FORMAT_DEFAULT || f_opt) || (output_format != FORMAT_DEFAULT && alt_opt)) {
 		fprintf(stderr, "%s", conflict);
 		errflg++;
 	}
@@ -2749,12 +2890,14 @@ qstat -B [-f] [-F format] [-D delim] [ server_name... ]\n";
 		delimiter = "";
 		/* adding prologue to json output. */
 		timenow = time(0);
-		if (add_json_node(JSON_VALUE, JSON_INT, JSON_FULLESCAPE, "timestamp", &timenow) == NULL)
-			exit_qstat("out of memory");
-		if (add_json_node(JSON_VALUE, JSON_STRING, JSON_FULLESCAPE, "pbs_version", PBS_VERSION) == NULL)
-			exit_qstat("out of memory");
-		if (add_json_node(JSON_VALUE, JSON_STRING, JSON_FULLESCAPE, "pbs_server", def_server) == NULL)
-			exit_qstat("out of memory");
+		if ((json_root = pbs_json_create_object()) == NULL)
+			exit_qstat("json error");
+		if (pbs_json_insert_number(json_root, "timestamp", (double) timenow))
+			exit_qstat("json error");
+		if (pbs_json_insert_string(json_root, "pbs_version", PBS_VERSION))
+			exit_qstat("json error");
+		if (pbs_json_insert_string(json_root, "pbs_server", def_server))
+			exit_qstat("json error");
 	}
 
 	if (optind >= argc) { /* If no arguments, then set defaults */
@@ -3176,10 +3319,9 @@ qstat -B [-f] [-F format] [-D delim] [ server_name... ]\n";
 			break;
 	}
 	if (output_format == FORMAT_JSON) {
-		if (add_json_node(JSON_OBJECT_END, JSON_NULL, JSON_NOVALUE, NULL, NULL) == NULL)
-			exit_qstat("out of memory");
-		generate_json(stdout);
-		free_json_node_list();
+		if (pbs_json_print(json_root, stdout))
+			fprintf(stderr, "json error\n");
+		pbs_json_delete(json_root);
 	}
 #ifdef NAS /* localmod 071 */
 	tcl_run(tcl_opt);

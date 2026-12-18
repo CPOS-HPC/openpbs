@@ -168,7 +168,7 @@ int shutdown_who;		  /* see req_shutdown() */
 char *mom_host = server_host;
 long new_log_event_mask = 0;
 int server_init_type = RECOV_WARM;
-pbs_list_head svr_deferred_req;
+pbs_list_head svr_deferred_req; /* list of lists, one for each scheduler */
 pbs_list_head svr_newjobs; /* list of incomming new jobs       */
 pbs_list_head svr_allscheds;
 extern pbs_list_head svr_creds_cache; /* all credentials available to send */
@@ -535,7 +535,7 @@ tcp_pre_process(conn_t *conn)
 
 		if (rc < (int) AUTH_STATUS_CTX_READY) {
 			errbuf[0] = '\0';
-			rc = engage_server_auth(conn->cn_sock, conn->cn_hostname, FOR_ENCRYPT, errbuf, sizeof(errbuf));
+			rc = engage_server_auth(conn->cn_sock, conn->cn_hostname, FOR_ENCRYPT, AUTH_SERVER, errbuf, sizeof(errbuf));
 			if (errbuf[0] != '\0') {
 				if (rc != 0)
 					log_event(PBSEVENT_ERROR | PBSEVENT_FORCE, PBS_EVENTCLASS_SERVER, LOG_ERR, __func__, errbuf);
@@ -552,7 +552,7 @@ tcp_pre_process(conn_t *conn)
 
 	if (rc < (int) AUTH_STATUS_CTX_READY) {
 		errbuf[0] = '\0';
-		rc = engage_server_auth(conn->cn_sock, conn->cn_hostname, FOR_AUTH, errbuf, sizeof(errbuf));
+		rc = engage_server_auth(conn->cn_sock, conn->cn_hostname, FOR_AUTH, AUTH_SERVER, errbuf, sizeof(errbuf));
 		if (errbuf[0] != '\0') {
 			if (rc != 0)
 				log_event(PBSEVENT_ERROR | PBSEVENT_FORCE, PBS_EVENTCLASS_SERVER, LOG_ERR, __func__, errbuf);
@@ -1162,6 +1162,12 @@ main(int argc, char **argv)
 		fprintf(stderr, "%s\n", "Unable to determine TPP node name");
 		stop_db();
 		return (1);
+	}
+
+	if (setup_env(pbs_conf.pbs_environment) == -1) {
+		fprintf(stderr, "%s\n", "Setup environment failed");
+		stop_db();
+		return (3);
 	}
 
 	/* set tpp config */

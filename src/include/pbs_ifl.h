@@ -191,6 +191,7 @@ extern "C" {
 #define ATTR_accrue_type "accrue_type"
 #define ATTR_sample_starttime "sample_starttime"
 #define ATTR_job_kill_delay "job_kill_delay"
+#define ATTR_topjob "topjob"
 #define ATTR_topjob_ineligible "topjob_ineligible"
 #define ATTR_submit_host "Submit_Host"
 #define ATTR_cred_id "credential_id"
@@ -272,6 +273,7 @@ extern "C" {
 #define ATTR_mailfrom "mail_from"
 #define ATTR_nodepack "node_pack"
 #define ATTR_nodefailrq "node_fail_requeue"
+#define ATTR_resendtermdelay "resend_term_delay"
 #define ATTR_operators "operators"
 #define ATTR_queryother "query_other_jobs"
 #define ATTR_resccost "resources_cost"
@@ -314,6 +316,7 @@ extern "C" {
 #define ATTR_max_concurrent_prov "max_concurrent_provision"
 #define ATTR_resv_post_processing "resv_post_processing_time"
 #define ATTR_backfill_depth "backfill_depth"
+#define ATTR_clearesten "clear_topjob_estimates_enable"
 #define ATTR_job_requeue_timeout "job_requeue_timeout"
 #define ATTR_show_hidden_attribs "show_hidden_attribs"
 #define ATTR_python_restart_max_hooks "python_restart_max_hooks"
@@ -486,6 +489,7 @@ enum mgr_obj {
 #define PBS_STDNG_RESV_ID_CHAR 'S'						     /* Character in front of a resv ID */
 #define PBS_MNTNC_RESV_ID_CHAR 'M'						     /* Character in front of a resv ID */
 #define PBS_AUTH_KEY_LEN (129)
+#define PBS_MAXIP_LEN 15							     /* max ip address length */
 
 /* the pair to this list is in module_pbs_v1.c and must be updated to reflect any changes */
 enum batch_op { SET,
