@@ -1,5 +1,12 @@
 # Release gates for OpenPBS 26.12
 
+## 26.12.03-1 development gates
+
+- [x] Verify both [development profiles](VM-RESULTS-26.12.03-1.md) with PTL, mixed versions, new and old clients, live jobs and a full controller restore.
+- [x] Verify memory enforcement, zero GPU inventory and hook failure on an isolated hardened VM.
+- [ ] Complete the [physical NVIDIA checks](../tests/gpu/README.md) on approved hardware.
+- [ ] Rehearse the selected release artifacts and review node restrictions before dispatch. Do not promote these local builds.
+
 ## 26.12.02-1 development gates
 
 - [x] Verify the [hardened development matrix](VM-RESULTS-26.12.02-1.md) with stock and upgraded MoMs, a live job and complete controller restore.
