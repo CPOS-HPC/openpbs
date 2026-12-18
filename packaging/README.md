@@ -1,4 +1,4 @@
-# OpenPBS 26.12.02
+# OpenPBS 26.12.03
 
 This independent RPM build uses the full
 [OpenPBS master snapshot](https://github.com/openpbs/openpbs/commit/cd7ab5edaf03dcac2f1cb9e2f42d75eb117d468a)
@@ -8,8 +8,8 @@ is packaging/26.12 and integration results also go to develop.
 
 | Build | Server RPM | Build command |
 |---|---|---|
-| Hardened (default) | `openpbs-server-26.12.02-1.hardened.el8.x86_64.rpm` | `make -C packaging all` |
-| Vendor-compatible | `openpbs-server-26.12.02-1.compat.el8.x86_64.rpm` | `make -C packaging all PROFILE=compat` |
+| Hardened (default) | `openpbs-server-26.12.03-1.hardened.el8.x86_64.rpm` | `make -C packaging all` |
+| Vendor-compatible | `openpbs-server-26.12.03-1.compat.el8.x86_64.rpm` | `make -C packaging all PROFILE=compat` |
 
 Run `rpm -q openpbs-server` to identify the installed build. The RPM
 Release field carries the label for every role. Both profiles use the same

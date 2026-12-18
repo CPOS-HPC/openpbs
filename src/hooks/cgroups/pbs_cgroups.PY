@@ -4178,8 +4178,6 @@ class CgroupUtils(object):
                 pbs.event().env['CUDA_DEVICE_ORDER'] = 'PCI_BUS_ID'
                 pbs.logmsg(pbs.EVENT_DEBUG4,
                            'cuda_visible_devices: %s' % cuda_visible_devices)
-            pbs.logmsg(pbs.EVENT_DEBUG4,
-                       'Environment: %s' % pbs.event().env)
             return [offload_devices, cuda_visible_devices]
         else:
             return False

@@ -85,7 +85,7 @@ def benchmark():
         raise SystemExit('PBS readiness timeout ' + repr(results))
     require(sum(';Server pid = ' in x and ' ready' in x for x in records) == 1,
             'Expected exactly one server start, complete the upgrade before measuring')
-    if version == '26.12.02':
+    if version not in ('23.06.06', '26.12.01'):
         rows = [x.split('job_recovery ', 1)[1] for x in records if ';job_recovery rows=' in x]
         require(len(rows) == 1, 'Expected exactly one job recovery summary')
         metrics = {k: int(v) for k, v in (item.split('=') for item in rows[0].split())}
