@@ -3,7 +3,7 @@
 This is a disposable VM procedure. Production remains gated by the
 [checklist](RELEASE-CHECKLIST.md). Use no production credentials or routes.
 
-See the [executed VM rehearsal](VM-RESULTS-26.12.01-2.md) and [repeatable lab](../tests/vm/README.md) for the large-history and separate-peer tests.
+See the [executed VM rehearsal](VM-RESULTS-26.12.01-4.md) and [repeatable lab](../tests/vm/README.md) for the large-history and separate-peer tests.
 
 ## Alternative single-VM procedure for vendor RPMs
 

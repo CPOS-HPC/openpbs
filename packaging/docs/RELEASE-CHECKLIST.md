@@ -1,4 +1,19 @@
-# Release gates for 26.12.01-2.el8
+# Release gates for OpenPBS 26.12.01
+
+## Release 4 validation
+
+- [x] Check the supplied Rocky 8.8 vendor RPM hashes and the two build
+  manifests. Start from a clean Rocky 8.10 disk and create a common cold
+  baseline using the original server plus devel RPMs.
+- [x] Exercise fresh installs, running-job restart, old and new MoMs and
+  standalone clients on both builds. Upgrade both from the same database
+  with 220,001 synthetic IDs. Compare the full job table after logical
+  restore in separate guests. See the [profile comparison](VM-RESULTS-26.12.01-4.md).
+- [x] Verify four independent cold starts per profile and check that the
+  official old server can read the new held job after both downgrades.
+- [ ] Preserve administrative offline state on rollback. The original
+  vendor cold restore and downgrades from both profiles failed this check.
+  Keep scheduling off and reconcile every node before dispatch.
 
 ## Release 2 validation
 
@@ -43,7 +58,7 @@
 ## Remaining gates
 
 - [ ] Clean multi-ID Mock or container build.
-- [ ] Rehearse with the exact vendor RPMs and production-like topology.
+- [ ] Repeat the vendor RPM rehearsal with production-like topology.
   Qualify recovery time on representative hardware with realistic histories.
 - [ ] FreeIPA, SSSD, GSS requirements, site hooks, cgroups, GPUs and MPI.
 - [ ] Open OnDemand, XDMoD replay and external library ABI sign-off.

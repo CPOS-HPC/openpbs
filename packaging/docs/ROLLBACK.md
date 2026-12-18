@@ -1,14 +1,19 @@
 # Rollback decision
 
 **Keep scheduling and client access disabled throughout restoration.**
-The [release 2 run](VM-RESULTS-26.12.01-2.md) reproduced the
-[release 1 result](VM-RESULTS-26.12.01.md). The original
-cold disk contained a node with nd_state=1. Even a clean restore on
-23.06.06 reported that node as free. An in-place RPM downgrade from
-26.12.01 reproduced the failure, including on a disk with nd_state=1025. Compare the approved offline inventory
-against pbsnodes before dispatch. Reapply missing restrictions, verify
-each node and obtain operator review before resuming work. The old RPMs
-were rebuilt from the upstream tag. Exact vendor binaries remain untested.
+The [release 4 tests](VM-RESULTS-26.12.01-4.md) used the supplied
+23.06.06-0 binaries. A clean cold restore and RPM downgrades from both
+hardened and compat lost the administrative offline flag. The stopped
+databases had nd_state=1 before upgrade and nd_state=1025 after upgrade.
+All three boots of the old version reported free before dispatch.
+The [release 2](VM-RESULTS-26.12.01-2.md) and
+[release 1](VM-RESULTS-26.12.01.md) tests had observed the same behavior
+with rebuilt 23.06.06 packages.
+
+Compare the approved offline inventory against pbsnodes before dispatch.
+Reapply missing restrictions, verify each node and obtain operator review
+before resuming work. A successful RPM transaction and intact job history
+alone do not qualify automatic rollback.
 
 Before upgrade, archive the original role-specific RPMs and their dependencies.
 Take a consistent cold copy of PBS_HOME including datastore, credentials,

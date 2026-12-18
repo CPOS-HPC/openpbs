@@ -107,6 +107,9 @@ These are build checks. The [release 2 VM results](VM-RESULTS-26.12.01-2.md)
 used a local rebuild of 23.06.06. They do not qualify the supplied
 vendor binaries or release 3 for deployment. No recovery patch was used.
 
+The [release 4 VM rehearsal](VM-RESULTS-26.12.01-4.md) tested the supplied
+23.06.06 RPMs with both labelled builds, including physical rollback.
+
 ## Rebuild result
 
 The direct build and independent SRPM rebuild both passed verification.

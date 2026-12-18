@@ -30,7 +30,7 @@ The SRPM includes the rendered SPEC and any extra packaging patches.
 Keep unsigned packages out of production pending the release gates.
 
 * [Official RPM comparison and optional compatible build](docs/OFFICIAL-BUILD.md)
-* [Rocky VM results](docs/VM-RESULTS-26.12.01-2.md) · [VM runner](tests/vm/README.md)
+* [Rocky VM results](docs/VM-RESULTS-26.12.01-4.md) · [VM runner](tests/vm/README.md)
 * [Build and test](docs/BUILD.md) · [Version policy](docs/VERSIONING.md)
 * [Upstream synchronization](docs/UPSTREAM-SYNC.md) · [85-commit review](docs/UPSTREAM-DELTA-26.12.01.md)
 * [Compatibility](docs/COMPATIBILITY.md) · [Upgrade rehearsal](docs/UPGRADE-23.06.06-TO-26.12.01.md) · [Rollback](docs/ROLLBACK.md)
