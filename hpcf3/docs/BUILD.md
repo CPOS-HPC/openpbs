@@ -1,0 +1,114 @@
+# Building on Rocky Linux 8.10
+
+Use x86_64, glibc 2.28, system GCC 8, platform Python 3.6, RPM 4.14 and
+PostgreSQL 10.23. Keep repository GPG checks, TLS verification and system
+security policy enabled. Use a disposable builder with no cluster credentials,
+no PBS mounts and no routes to production. Allow package repository access
+only during provisioning. Keep at least 5 GiB free. Use a simple checkout path
+without spaces, shell metacharacters or RPM macros.
+
+## Provisioning
+
+Prefer a managed clean EL8 Mock root with PostgreSQL stream 10, BaseOS,
+AppStream and PowerTools. Feed the generated SRPM to
+`mock -r "$EL8_CONFIG" --rebuild "$SRPM"` with an approved local configuration.
+Check the root's actual Rocky release and stream. Never reset the host stream.
+EPEL is unnecessary for the OpenPBS build.
+
+For a disposable container run these commands from the checkout root. The
+image build runs DNF builddep against the downstream SPEC and enables the
+module inside the image only. The target creates a builder image and leaves
+the host package database alone. Use a local filesystem with subordinate
+UID/GID ranges for rootless Podman. Use a fresh clone to avoid relabeling the
+working checkout or exposing unrelated files. Copy any pending downstream
+changes into that clone before the build.
+
+```sh
+make -C hpcf3 builddeps ENGINE=podman
+stage=$(mktemp -d)
+git clone --no-hardlinks . "$stage/src"
+cp -a hpcf3 "$stage/src/"
+podman run --rm --network=none --userns=keep-id -e HOME=/tmp \
+  -v "$stage/src:/src:Z" -w /src localhost/hpcf3-pbs-builder:8.10 \
+  make -C hpcf3 all rebuild JOBS=8
+(cd "$stage/src/artifacts" && sha256sum -c checksums/SHA256SUMS)
+```
+
+For Docker use ENGINE=docker, replace podman with docker and use
+`--user "$(id -u):$(id -g)"` in place of `--userns=keep-id`.
+Keep the resulting artifacts in the staged clone. For a dedicated VM, apply
+the builder image's DNF steps inside the VM, then build as an ordinary user.
+A native builder must already have the correct stream and dependencies.
+The local check validates the baseline. rpmbuild performs the full
+BuildRequires check. The output root is always the checkout's artifacts directory.
+
+On a provisioned Rocky 8.10 host missing only libtool-ltdl-devel, the driver
+automatically runs rpmbuild in a single-ID Bubblewrap namespace with a private
+copy of the EL8 RPM database and writable development directories. It needs
+bwrap, user namespaces, a quiescent RPM database and the installed Rocky 8
+signing key. The helper fetches the matching 2.4.6-25 RPM over HTTPS before
+isolation. Set LTDL_RPM to an absolute local path for offline use. It checks
+the signature and NEVRA and installs into the namespace, which has no host
+PBS paths or network. Other missing packages require a provisioned builder.
+This fallback shares the host toolchain and is unsuitable for clean-root certification.
+
+## Targets and outputs
+
+Run `make -C hpcf3 TARGET`. The default target is all.
+
+| Target | Effect |
+|---|---|
+| check | Validate tag, platform, macros, tools and PostgreSQL contrib |
+| builddeps | Build the Podman or Docker builder image |
+| source | Create the pinned tarball, validate patches and materialize the SPEC |
+| srpm | Prepare source and run rpmbuild -bs |
+| rpm | Prepare source and run rpmbuild -ba |
+| verify | Inspect packages and verify hashes without running the payload |
+| all | Build both formats and verify |
+| rebuild | Rebuild the selected SRPM in an empty artifacts/rebuild and verify |
+| compare | Compare to local reference packages supplied via OFFICIAL |
+| smoke | Build a test image and install into three offline containers |
+| clean | Remove only the marked artifacts workspace |
+
+Use `make -C hpcf3 all RELEASE=2 JOBS=8` for the next revision and pass
+the same RELEASE to rebuild. SLIM=1 suppresses debug subpackages for local
+tests. Default concurrency is the smallest of CPU affinity, one job per
+2 GiB available memory and 16, with a minimum of one. In memory-limited
+containers set JOBS explicitly. SOURCE_DATE_EPOCH defaults to the pinned Git
+commit time. A custom value also sets archive member times. Build times,
+paths, toolchain updates and build IDs can still change package hashes.
+
+Archive results before the next build. Source preparation replaces SOURCES
+and SPECS. Both srpm and rpm replace prior binary and source RPM output.
+Use a separate clone for each concurrent release. Check logs/build.log,
+logs/verify.log, logs/rebuild.log, manifests/build-info.json, packages.txt,
+dependencies.txt and checksums/SHA256SUMS under artifacts. Rebuilt RPMs and
+their own manifests and checksums live under artifacts/rebuild.
+
+For an independent rebuild transfer the SRPM and its trusted digest to a
+fresh prepared builder. Verify its digest first, then run as an ordinary user
+
+```sh
+top=$(mktemp -d)
+rpmbuild --define "_topdir $top" --define "_smp_mflags -j8" --rebuild "$SRPM"
+find "$top/RPMS" -name '*.rpm'
+```
+
+## Installation tests
+
+Run `make -C hpcf3 smoke ENGINE=podman` or use Docker. Only the image build
+needs public repository access. Runtime dependencies are provisioned before
+any local RPM is supplied. The three disposable containers use --network=none
+and receive only their role's RPMs via stdin. Each checks RPM transaction
+resolution, installs with scriptlets, checks setuid mode, runs qstat and
+qsub with --version and resolves dynamic ELF libraries with ldd. See
+logs/smoke-{server,execution,client}.log. No service startup or database
+initialization is required. Review scriptlet messages even after exit zero.
+
+With trusted release-0 RPMs, repeat each role in its own offline VM snapshot.
+Install the matching release-0 set, save configuration and file metadata,
+use rpm -Uvh --test then rpm -Uvh on the downstream set, run installed.sh,
+and review the configuration diff. In the same disposable VM test
+rpm -Uvh --oldpackage --test and then rpm -Uvh --oldpackage with the original
+set. Repeat the checks and discard the VM. Never use this as a database
+rollback procedure or import production job history into package tests.

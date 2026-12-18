@@ -295,3 +295,9 @@ src/lib/Libpbs/pbs.pc
 
 # Generated directories by autotools
 *.libs
+
+/artifacts/
+!/hpcf3/Makefile
+!/hpcf3/packaging/rpm/openpbs.spec
+/hpcf3/**/__pycache__/
+/artifacts-23.06.06/
