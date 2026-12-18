@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := all
 .NOTPARALLEL:
 .PHONY: all check version check-version builddeps source srpm rpm verify rebuild clean smoke compare
-export RELEASE JOBS SLIM OFFICIAL ENGINE
+export PROFILE RELEASE JOBS SLIM OFFICIAL ENGINE
 all: rpm
 	@scripts/run.sh verify
 check version check-version source srpm rpm verify rebuild clean compare:

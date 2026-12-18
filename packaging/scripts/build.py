@@ -13,7 +13,14 @@ import tempfile
 
 root = Path.cwd()
 base = root / 'packaging'
+profile = os.getenv('PROFILE') or 'hardened'
+if profile not in ('hardened', 'official'):
+    sys.exit('Expected PROFILE=hardened or official')
 out = root / 'artifacts'
+if profile == 'official':
+    out = out / 'official'
+    if out.is_symlink():
+        sys.exit('Refusing symlinked official output')
 from versioning import check_version, version, release, template, release_pattern, upstream
 pin = sp.check_output(['git', 'rev-parse', 'HEAD'], universal_newlines=True).strip()
 slim = os.getenv('SLIM') or '0'
@@ -86,6 +93,9 @@ def prepare():
             sp.check_call(['gzip', '-nc', str(tar)], stdout=target)
         tree = Path(tmp) / ('openpbs-' + version)
         text = re.sub(release_pattern, '%define pbs_release '+release+'%{?dist}', template)
+        if profile == 'official':
+            require(text.count('%set_build_flags\n') == 1, 'Unexpected flag setup')
+            text = text.replace('%set_build_flags\n', (base / 'rpm/official-flags.inc').read_text())
         names, hashes, declarations, applications = [], set(), [], []
         for line in (patchdir / 'series').read_text().splitlines():
             name = line.strip()
@@ -123,6 +133,7 @@ def build(action):
         srpm = out / ('SRPMS/openpbs-%s-%s.el8.src.rpm' % (version, release))
         require(srpm.is_file(), 'Build the requested SRPM first')
         prior = json.loads((out / 'manifests/build-info.json').read_text())
+        require(prior.get('profile', 'hardened') == profile, 'Wrong SRPM profile')
         require(prior['artifact_sha256'].get(str(srpm.relative_to(out))) == digest(srpm),
                 'SRPM differs from build manifest')
         source_commit = prior['downstream_commit']
@@ -144,7 +155,7 @@ def build(action):
     for sub in ('BUILD', 'BUILDROOT', 'RPMS', 'SRPMS'):
         if (work / sub).exists():
             shutil.rmtree(str(work / sub))
-    info = dict(upstream_repository='https://github.com/openpbs/openpbs',
+    info = dict(profile=profile, upstream_repository='https://github.com/openpbs/openpbs',
                 upstream_ref='master', upstream_commit=upstream, version=version,
                 downstream_commit=source_commit, driver_commit=pin,
                 downstream_dirty=bool(query('git', 'status', '--porcelain')),
@@ -175,6 +186,12 @@ def build(action):
                 'Generated PACKAGE_VERSION mismatch')
         require('%define pbs_version '+version in (generated / 'openpbs.spec').read_text(),
                 'Generated SPEC mismatch')
+        makefile = (generated / 'Makefile').read_text()
+        info['effective_flags'] = {key: re.search('^'+key+' = *(.*)$', makefile, re.M).group(1)
+                                   for key in ('CFLAGS', 'CXXFLAGS', 'CPPFLAGS', 'LDFLAGS', 'hwloc_lib')}
+        if profile == 'official':
+            require(info['effective_flags'] == dict(CFLAGS='-g -O2', CXXFLAGS='-g -O2',
+                    CPPFLAGS='', LDFLAGS='', hwloc_lib='-lhwloc'), 'Official build flags changed')
     files = sorted(list(work.glob('RPMS/*/*.rpm')) + list(work.glob('SRPMS/*.rpm')))
     require(files, 'No packages built')
     if not rebuild:
@@ -186,7 +203,7 @@ def build(action):
     info['build_result'] = 'success'
     report.write_text(json.dumps(info, indent=2)+'\n')
     if not rebuild:
-        run(sys.executable, base / 'tests/source-audit.py')
+        run(sys.executable, base / 'tests/source-audit.py', out)
     if rebuild:
         run(sys.executable, base / 'scripts/verify.py', work, srpm)
 
@@ -201,18 +218,20 @@ if action == 'clean':
     if out.exists():
         require((out / '.openpbs-build').is_file(), 'Unmanaged artifacts directory')
         for child in out.iterdir():
-            if child.name == "vm":
+            if child.name in ("vm", "official"):
                 continue
             if child.is_dir() and not child.is_symlink():
                 shutil.rmtree(str(child))
             else:
                 child.unlink()
-        if (out / "vm").exists():
+        if any(out.iterdir()):
             (out / ".openpbs-build").touch()
         else:
             out.rmdir()
     sys.exit()
 require(re.fullmatch('[1-9][0-9]*', release) and slim in ('0', '1'), 'Invalid RELEASE or SLIM')
+if profile == 'official':
+    require(slim == '0' and int(release) > 2, 'Use RELEASE=3 or later and full debug packages for official builds')
 epoch = os.getenv('SOURCE_DATE_EPOCH') or query('git', 'show', '-s', '--format=%ct', pin)
 require(epoch.isdigit(), 'Invalid SOURCE_DATE_EPOCH')
 os.environ['SOURCE_DATE_EPOCH'] = epoch
@@ -224,7 +243,7 @@ if action == 'check':
     sys.exit()
 require(not out.exists() or (out / '.openpbs-build').is_file() or not any(out.iterdir()),
         'Refusing to reuse unmanaged artifacts directory')
-out.mkdir(exist_ok=True)
+out.mkdir(parents=True, exist_ok=True)
 require(not any(p.is_symlink() for p in out.iterdir()), 'Unexpected symlink in artifacts')
 (out / '.openpbs-build').touch()
 for d in ('logs', 'manifests', 'checksums'):
@@ -236,7 +255,7 @@ elif action in ('rpm', 'srpm', 'rebuild', 'verify', 'compare'):
     print('Log:', out / 'logs' / filename, flush=True)
     with (out / 'logs' / filename).open('w') as log:
         if action in ('verify', 'compare'):
-            run(sys.executable, base / 'tests/source-audit.py')
+            run(sys.executable, base / 'tests/source-audit.py', out)
             run(sys.executable, base / 'scripts/verify.py', out, action)
         else:
             build(action)

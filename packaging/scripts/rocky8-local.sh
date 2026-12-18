@@ -2,7 +2,9 @@
 set -Eeuo pipefail
 # Single-ID Rocky 8 login node fallback. Only rpmbuild and its private
 # dependency transaction run here. Never expose host /opt, /var or /etc.
-[[ $EUID != 0 && -f artifacts/.openpbs-build && ! -L artifacts ]]
+work=$PWD/artifacts
+if [[ ${PROFILE:-} == official ]]; then work+=/official; fi
+[[ $EUID != 0 && -f $work/.openpbs-build && ! -L artifacts && ! -L $work ]]
 tmp=$(mktemp -d /tmp/openpbs-build.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir -p "$tmp"/{etc,db,doc,licenses}
@@ -32,5 +34,5 @@ env -i PATH=/usr/bin:/usr/sbin HOME=/root LANG=C.UTF-8 SOURCE_DATE_EPOCH="$SOURC
     --bind "$tmp/db" /var/lib/rpm --bind "$tmp/include" /usr/include \
     --bind "$tmp/lib64" /usr/lib64 --bind "$tmp/doc" /usr/share/doc \
     --bind "$tmp/licenses" /usr/share/licenses --bind "$tmp/libtool" /usr/share/libtool \
-    --ro-bind "$tmp/$pkg" /dependency.rpm --bind "$PWD/artifacts" "$PWD/artifacts" \
-    --chdir "$PWD/artifacts" bash -ec 'rpm -ivh /dependency.rpm; exec rpmbuild "$@"' bash "$@"
+    --ro-bind "$tmp/$pkg" /dependency.rpm --bind "$work" "$work" \
+    --chdir "$work" bash -ec 'rpm -ivh /dependency.rpm; exec rpmbuild "$@"' bash "$@"

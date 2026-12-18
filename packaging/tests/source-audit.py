@@ -3,10 +3,11 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tarfile
 
 root = Path(__file__).resolve().parents[2]
-out = root / 'artifacts'
+out = Path(sys.argv[1]) if len(sys.argv) > 1 else root / 'artifacts'
 info = json.loads((out / 'manifests/build-info.json').read_text())
 commit = info['downstream_commit']
 upstream = (root / 'packaging/UPSTREAM').read_text().strip()
