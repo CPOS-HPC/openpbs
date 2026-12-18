@@ -52,7 +52,7 @@ stack and XDMoD parser were unavailable.
 |---|---|
 | Job recovery | #2621 requeues PRERUN with KEEP_STATE. #2609 restores only offline, MoM-offline, maintenance, sleep and provisioning flags directly. Reconcile transient node states after reconnect. #2706 fixes EXITED substate assignment during stage-out. Test exactly-once execution, checkpoint files and execjob_end. |
 | Routing and deletion | #2647 validates resource names before routing. #2659 and #2552 change delete handling. Exercise malformed input through upstream functional tests, repeated IDs, array parents and history. |
-| CLI and Open OnDemand | #2604 replaces the JSON generator with cJSON. #2676 rejects alternate output flags with -F JSON. #2678 combines repeated queue restrictions into comma-separated values. #2704/#2705 keep Job_Name, project and account identifiers as strings and distinguish Variable_List and resources. #2714 handles empty environment values. Replay portal commands and schema-sensitive consumers against numeric names, leading zeros, arrays, empty values and large limits. The invalid flag combination was rejected offline. Live JSON and portal sessions remain untested. |
+| CLI and Open OnDemand | #2604 replaces the JSON generator with cJSON. #2676 rejects alternate output flags with -F JSON. #2678 combines repeated queue restrictions into comma-separated values. #2704/#2705 keep Job_Name, project and account identifiers as strings and distinguish Variable_List and resources. #2714 handles empty environment values. Replay portal commands and schema-sensitive consumers against numeric names, leading zeros, arrays, empty values and large limits. The invalid flag combination was rejected offline. The VM preserved a numeric-looking job name in JSON. Portal sessions remain untested. |
 | Accounting and XDMoD | No direct accounting writer format change found. #2656 fixes multinode walltime after hook updates. #2652 adds resources_used.diag_messages from cgroups. Check E records, resource quoting and missing or zero values, then reconcile job counts, CPU/GPU usage and elapsed totals after an isolated ingestion replay. |
 | Python and cgroups | #2631 improves systemd detection, #2629 parses process names in proc stat, #2635 preserves comments and #2650 changes stderr reporting. Export the active hook, events, order and configuration. Merge site overrides into the updated hook and explicitly reimport it in the lab. Installing an RPM does not establish which hook the server has distributed. Test CPU sets, memory enforcement, GPU device access, cleanup after failures, MPI and MoM restart. A synthetic queuejob hook passed with isolated Python 3.6. Other hook APIs and custom hooks need testing. |
 | Authentication and ACL | #2624 hardens setuid pbs_rcp. #2622/#2642 change server and queue host ACLs, including subnet handling. #2681 adds service-user and interactive controls. PBS_AUTH_SERVICE_USERS defaults to root. #2691 extends interactive authentication and encryption, including GSS. Check PBS_PRIVILEGED_AUTH_USER, PBS_INTERACTIVE_AUTH_METHOD, PBS_INTERACTIVE_ENCRYPT_METHOD, principal mapping, forward/reverse DNS, manager/operator delegation and denied users with an isolated FreeIPA/SSSD realm. The default RPM includes munge but no libauth_gss. Sites requiring PBS GSS must qualify a GSS-enabled build first. FreeIPA logins alone do not establish that requirement. |
@@ -63,10 +63,12 @@ stack and XDMoD parser were unavailable.
 
 | Server | Peer | Result |
 |---|---|---|
-| 26.12.01 | 23.06.06 MoM | NOT RUN |
-| 26.12.01 | 23.06.06 client | NOT RUN |
-| 26.12.01 | 26.12.01 MoM | NOT RUN |
-| 26.12.01 | 26.12.01 client | NOT RUN |
+| 26.12.01 | 23.06.06 MoM | PASS, remote job exited 0 |
+| 26.12.01 | 23.06.06 client | PASS, query, held submission and deletion |
+| 26.12.01 | 26.12.01 MoM | PASS, remote job exited 0 |
+| 26.12.01 | 26.12.01 client | PASS, query, held submission and deletion |
+
+See the [VM report](VM-RESULTS-26.12.01.md) for the rebuilt baseline, flatuid setting and role switch warning.
 
 Use a coordinated upgrade unless these combinations pass a site-specific
 rehearsal. No rolling-upgrade guarantee follows from stable protocol IDs.

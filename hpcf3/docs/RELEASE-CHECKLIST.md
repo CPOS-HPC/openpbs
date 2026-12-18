@@ -13,16 +13,23 @@
   qsub, qmgr, qdel, pbsnodes and server daemon version outputs.
 - [x] Exercise a queuejob hook, PostgreSQL 10.23 isolated DDL and dump/restore,
   and a package-only upgrade and downgrade using the previous HPCF3 RPMs.
+- [x] Run Rocky 8.10 systemd guests, fresh submission and deletion,
+  running-job restart, scheduler reconnect, mixed MoM and standalone
+  client tests. See the [lab results and limits](VM-RESULTS-26.12.01.md).
+- [x] Compare all 220,001 synthetic IDs across the old and new builds.
+  Verify the full job table after an independent logical restore and
+  read a new held job after RPM downgrade.
 
-## NOT RUN or outstanding
+## Remaining gates
 
-- [ ] Clean multi-ID Mock or container build and systemd VM qualification.
-- [ ] Official RPM upgrade and rollback with active PBS data. Live submission,
-  scheduler reconnect, MoM recovery, mixed peers and 220,000-job benchmark.
+- [ ] Clean multi-ID Mock or container build.
+- [ ] Rehearse with the exact vendor RPMs and production-like topology.
+  Resolve loss of the administrative offline flag after 23.06.06 restore and downgrade.
+  Qualify recovery time on representative hardware with realistic histories.
 - [ ] FreeIPA, SSSD, GSS requirements, site hooks, cgroups, GPUs and MPI.
 - [ ] Open OnDemand, XDMoD replay and external library ABI sign-off.
 - [ ] Approve recovery objectives, backup and restore rehearsal, signing,
   release tag, publication and deployment separately.
 
-Evidence is in artifacts/logs, manifests and checksums. This is an unsigned
+Evidence is in artifacts/vm, artifacts/logs, manifests and checksums. This is an unsigned
 downstream candidate. Do not promote while gates remain open.

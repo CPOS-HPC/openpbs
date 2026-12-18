@@ -1,10 +1,13 @@
 # Rollback decision
 
-Only a package-only round trip from HPCF3 23.06.06-0.hpcf3.1.el8 was
-demonstrated. The marker in pbs.conf and a synthetic server_priv file
-survived. No PBS daemon or datastore was active during that transaction.
-A separate PostgreSQL dump and restore test passed. Neither proves a safe
-live downgrade to official 23.06.06-0.
+**Keep scheduling and client access disabled throughout restoration.**
+In the [Rocky 8.10 VM rehearsal](VM-RESULTS-26.12.01.md), the original
+cold disk contained a node with nd_state=1. Even a clean restore on
+23.06.06 reported that node as free. An in-place RPM downgrade from
+26.12.01 reproduced the failure, including on a disk with nd_state=1025. Compare the approved offline inventory
+against pbsnodes before dispatch. Reapply missing restrictions, verify
+each node and obtain operator review before resuming work. The old RPMs
+were rebuilt from the upstream tag. Exact vendor binaries remain untested.
 
 Before upgrade, archive the original role-specific RPMs and their dependencies.
 Take a consistent cold copy of PBS_HOME including datastore, credentials,

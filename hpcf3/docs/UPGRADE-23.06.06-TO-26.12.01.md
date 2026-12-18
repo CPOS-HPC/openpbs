@@ -3,7 +3,9 @@
 This is a disposable VM procedure. Production remains gated by the
 [checklist](RELEASE-CHECKLIST.md). Use no production credentials or routes.
 
-## Prepare three independent Rocky 8.10 VM snapshots
+See the [executed VM rehearsal](VM-RESULTS-26.12.01.md) and [repeatable lab](../tests/vm/README.md) for the large-history and separate-peer tests.
+
+## Alternative single-VM procedure for vendor RPMs
 
 Provision PostgreSQL 10.23 server and contrib, Python 3.6, all runtime
 dependencies listed by rpm -qpR, cpio, iproute, procps-ng, tar, systemd,
@@ -33,7 +35,7 @@ and libraries against the new server. Verify process paths and reported
 versions. Extend this single-host test to separate disconnected lab machines
 for actual cross-host authentication, production-like hooks and MPI.
 Capture stdout, stderr and daemon logs. Discard each VM after inspection.
-The scripts are syntax-checked. These three live scenarios are NOT RUN.
+This older single-VM procedure remains unexecuted with vendor binaries.
 
 ## Before considering a change window
 
