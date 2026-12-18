@@ -69,9 +69,11 @@ A cgroup device filter governs new opens. Previously opened descriptors,
 device sharing over IPC and privileged users require separate controls.
 
 Read the [v1 physical results](../tests/gpu/L40-RESULTS.md) and
-[isolated v2 tests](../tests/vm/v2/README.md) before use. Real NVIDIA
-CUDA operation under the new v2 policy still requires a dedicated
-unified-hierarchy test system.
+[isolated v2 tests](../tests/vm/v2/README.md) before use. The
+[hybrid test](../tests/gpu/hybrid/README.md) verified CUDA and v2 device
+filters on two L40s inside one v1-managed PBS allocation. Testing the
+complete v2 hook with independent GPU jobs still requires a dedicated
+unified-hierarchy system.
 
 ## Start a drained lab
 
