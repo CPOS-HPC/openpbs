@@ -1,18 +1,15 @@
 # RPM policy and review
 
-The downstream SPEC derives from the pinned openpbs.spec. Compare with
-`diff -u openpbs.spec hpcf3/packaging/rpm/openpbs.spec`. Its only changes are
-the release default, two insertion comments and %set_build_flags in %build.
-The driver materializes the requested release and Patch entries into
-artifacts/SPECS. Configure generates a separate upstream SPEC under BUILD.
-The release is embedded in the SRPM. There is no Epoch. The internal version
-remains 23.06.06. Keep VERSION and the pin fixed throughout this branch.
-
-Use RELEASE=1, 2, 3 and so on. Record the exact value in the release build
-invocation and CHANGELOG. For a permanent new default update pbs_release
-in the downstream SPEC template. The driver reads that default. Never
-reuse a published NEVRA. rpm.labelCompare verifies the transition from 0 to
-0.hpcf3.1.el8 to 0.hpcf3.2.el8. Distribution flags enable stack protection,
+Three-way review used v23.06.06, upstream cd7ab5ed and HPCF3 7b6aa443.
+Upstream added EL8 cjson-devel, cjson on the runtime roles, chkconfig for
+server and execution, and SUSE dependency guards. The role split, file lists
+and lifecycle scriptlets did not change in that diff. Both versions already
+guard external pbs_version and pbs_release overrides. Keep the merged defaults
+in openpbs.spec and openpbs.spec.in in sync with VERSION. Compare the current
+root SPEC to hpcf3/packaging/rpm/openpbs.spec. Only two queue markers and
+%set_build_flags differ. Configure generates a separate SPEC under BUILD.
+The materialized SPEC in SPECS embeds the requested release for SRPM rebuilds.
+See [version policy](VERSIONING.md). Distribution flags enable stack protection,
 PIE where applicable, RELRO, immediate binding, debug symbols and generic
 x86_64 tuning. Prohibit native CPU tuning, Ofast and unreviewed LTO or ABI
 changes. Automatic ELF symbol requirements may vary with hardening flags.

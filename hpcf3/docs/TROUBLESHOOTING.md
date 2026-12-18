@@ -1,8 +1,11 @@
 # Troubleshooting
 
-* **Tag failure** — Check git rev-parse 'v23.06.06^{}' and the upstream
-  remote. Fetch the tag from the verified upstream if missing. Investigate
-  any SHA mismatch before proceeding.
+* **Ancestry or version failure** — Check hpcf3/UPSTREAM against the merge
+  parents, verify a full clone and run make -C hpcf3 check-version. Preserve
+  any local changes and commit intended source before building.
+* **Unknown PyConfig or PyStatus** — Upstream #2662 uses the 3.8+ API. Verify
+  that the EL8 compatibility commit is in Source0 and the Python headers match
+  the interpreter. Do not weaken compiler checks.
 * **Dependencies** — Inspect rpm --eval '%dist', rpmspec -q --buildrequires
   and dnf module list postgresql in the disposable root. Expect .el8,
   PostgreSQL 10.23 and the system Python headers. The provider for
@@ -14,7 +17,7 @@
   ownership. The local build fallback handles only libtool-ltdl-devel.
   If user namespaces are blocked, move to a provisioned builder.
 * **Compile failure** — Look for the first error in logs/build.log and inspect
-  BUILD/openpbs-23.06.06/build/config.log. Retry with JOBS=1 for ordering
+  BUILD/openpbs-26.12.01/build/config.log. Retry with JOBS=1 for ordering
   problems. Check free space, memory, compiler flags and Python selection.
   Upstream emits Automake warnings, duplicate file entries and libtool
   relinking messages. Review changes to these warnings. Never suppress
@@ -32,7 +35,7 @@
   not validate service startup, PostgreSQL ownership, security policy,
   database recovery or a production upgrade.
 
-## Initial validation scope
+## Validation environment
 
 The first build used offline Bubblewrap namespaces on Rocky 8.10 with a
 private system toolchain snapshot and RPM database. The checkout had no

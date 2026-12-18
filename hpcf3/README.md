@@ -1,25 +1,25 @@
-# OpenPBS for HPCF3
+# OpenPBS HPCF3 26.12.01
 
-Maintain the 23.06 line on `hpcf3/23.06`. The authoritative source is tag
-`v23.06.06` at `be361a18ef37652bece0811ec709f0fe4fc52710`.
-Only reviewed changes listed in [series](packaging/patches/series) enter the source build.
-The working tree and downstream tooling stay outside Source0.
+HPCF3 maintains this independent downstream release. Its base is the full
+[OpenPBS master snapshot](https://github.com/openpbs/openpbs/commit/cd7ab5edaf03dcac2f1cb9e2f42d75eb117d468a)
+of 2026-04-10. Upstream attribution and licensing remain in the source tree.
+The previous packaging baseline lives on hpcf3/23.06. The maintenance line
+is hpcf3/26.12 and integration results also go to develop.
 
-From the repository root on a prepared Rocky Linux 8.10 x86_64 builder run
+On a prepared, clean Rocky 8.10 checkout run
 
 ```sh
-make -C hpcf3 check
+make -C hpcf3 version check-version check
 make -C hpcf3 all JOBS=8
 make -C hpcf3 rebuild JOBS=8
-make -C hpcf3 smoke
 ```
 
-The last command needs a functioning Podman or Docker engine. The build never
-installs OpenPBS on the host. Do not install these unsigned packages on a live
-cluster. Read the [scriptlet review](docs/PACKAGING.md) first.
+The source archive contains the committed downstream tree except hpcf3/.
+The SRPM includes the rendered SPEC and any extra packaging patches.
+Keep unsigned packages out of production pending the release gates.
 
-* [Environment, commands and isolated tests](docs/BUILD.md)
-* [Package policy, comparison and signing](docs/PACKAGING.md)
-* [Patches and backports](docs/PATCH-MANAGEMENT.md)
-* [Troubleshooting and test limits](docs/TROUBLESHOOTING.md)
-* [Release history](CHANGELOG.md)
+* [Build and test](docs/BUILD.md) · [Version policy](docs/VERSIONING.md)
+* [Upstream synchronization](docs/UPSTREAM-SYNC.md) · [85-commit review](docs/UPSTREAM-DELTA-26.12.01.md)
+* [Compatibility](docs/COMPATIBILITY.md) · [Upgrade rehearsal](docs/UPGRADE-23.06.06-TO-26.12.01.md) · [Rollback](docs/ROLLBACK.md)
+* [Release checklist](docs/RELEASE-CHECKLIST.md) · [Packaging](docs/PACKAGING.md)
+* [Patch queue](docs/PATCH-MANAGEMENT.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)

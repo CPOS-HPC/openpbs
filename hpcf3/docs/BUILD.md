@@ -13,21 +13,19 @@ Prefer a managed clean EL8 Mock root with PostgreSQL stream 10, BaseOS,
 AppStream and PowerTools. Feed the generated SRPM to
 `mock -r "$EL8_CONFIG" --rebuild "$SRPM"` with an approved local configuration.
 Check the root's actual Rocky release and stream. Never reset the host stream.
-EPEL is unnecessary for the OpenPBS build.
+Check cjson and cjson-devel availability on the selected EL8 mirrors as well as chkconfig. Use signed distribution packages.
 
 For a disposable container run these commands from the checkout root. The
 image build runs DNF builddep against the downstream SPEC and enables the
 module inside the image only. The target creates a builder image and leaves
 the host package database alone. Use a local filesystem with subordinate
 UID/GID ranges for rootless Podman. Use a fresh clone to avoid relabeling the
-working checkout or exposing unrelated files. Copy any pending downstream
-changes into that clone before the build.
+working checkout or exposing unrelated files. Commit all intended changes before cloning.
 
 ```sh
 make -C hpcf3 builddeps ENGINE=podman
 stage=$(mktemp -d)
 git clone --no-hardlinks . "$stage/src"
-cp -a hpcf3 "$stage/src/"
 podman run --rm --network=none --userns=keep-id -e HOME=/tmp \
   -v "$stage/src:/src:Z" -w /src localhost/hpcf3-pbs-builder:8.10 \
   make -C hpcf3 all rebuild JOBS=8
@@ -58,9 +56,10 @@ Run `make -C hpcf3 TARGET`. The default target is all.
 
 | Target | Effect |
 |---|---|
-| check | Validate tag, platform, macros, tools and PostgreSQL contrib |
+| version / check-version | Print and check VERSION, AC_INIT, SPEC defaults and upstream ancestry |
+| check | Validate ancestry, clean Git state, platform, macros, tools and PostgreSQL contrib |
 | builddeps | Build the Podman or Docker builder image |
-| source | Create the pinned tarball, validate patches and materialize the SPEC |
+| source | Archive downstream HEAD, validate patches and materialize the SPEC |
 | srpm | Prepare source and run rpmbuild -bs |
 | rpm | Prepare source and run rpmbuild -ba |
 | verify | Inspect packages and verify hashes without running the payload |
@@ -74,7 +73,7 @@ Use `make -C hpcf3 all RELEASE=2 JOBS=8` for the next revision and pass
 the same RELEASE to rebuild. SLIM=1 suppresses debug subpackages for local
 tests. Default concurrency is the smallest of CPU affinity, one job per
 2 GiB available memory and 16, with a minimum of one. In memory-limited
-containers set JOBS explicitly. SOURCE_DATE_EPOCH defaults to the pinned Git
+containers set JOBS explicitly. SOURCE_DATE_EPOCH defaults to the downstream Git
 commit time. A custom value also sets archive member times. Build times,
 paths, toolchain updates and build IDs can still change package hashes.
 
@@ -102,8 +101,8 @@ any local RPM is supplied. The three disposable containers use --network=none
 and receive only their role's RPMs via stdin. Each checks RPM transaction
 resolution, installs with scriptlets, checks setuid mode, runs qstat and
 qsub with --version and resolves dynamic ELF libraries with ldd. See
-logs/smoke-{server,execution,client}.log. No service startup or database
-initialization is required. Review scriptlet messages even after exit zero.
+logs/smoke-{server,execution,client}.log. The server container also runs a queuejob fixture and a
+private, socket-only PostgreSQL schema and restore test. No PBS daemon is started. Review scriptlet messages even after exit zero.
 
 With trusted release-0 RPMs, repeat each role in its own offline VM snapshot.
 Install the matching release-0 set, save configuration and file metadata,
@@ -112,3 +111,10 @@ and review the configuration diff. In the same disposable VM test
 rpm -Uvh --oldpackage --test and then rpm -Uvh --oldpackage with the original
 set. Repeat the checks and discard the VM. Never use this as a database
 rollback procedure or import production job history into package tests.
+
+Run make -C hpcf3 check source srpm rpm verify rebuild for all stages.
+The separate srpm step is optional because rpm also produces an SRPM.
+Use a full clone. The source audit compares each tar entry with its Git blob
+and mode. The build must be clean, including new untracked files.
+The old artifacts-23.06.06 directory is outside the clean target.
+For service-level tests see [the VM procedure](UPGRADE-23.06.06-TO-26.12.01.md).

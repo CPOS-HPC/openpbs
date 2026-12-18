@@ -1,14 +1,17 @@
 # Maintaining the patch queue
 
-Keep runtime changes out of the upstream tree. Source0 always comes from the
-pinned commit. Store plain unified Git diffs with a/ and b/ paths under
+Commit source changes directly on the downstream branch. They enter Source0
+via git archive HEAD. Reserve the RPM queue for additional packaging-only
+changes. Never list a change already present in Git. The EL8 Python fix lives
+in Git and the initial queue is empty. Store plain unified Git diffs with
+a/ and b/ paths under
 packaging/patches. List one basename per line in series. Blank lines and lines
 starting with # are ignored. The written order is authoritative. Prefix local
 work with 0001-hpcf3- and upstream backports with 0001-backport-. Use a
 unique four-digit sequence and a .patch extension.
 
-1. Create a separate development branch or disposable clone from the pinned
-   tag. Apply existing patches in order before developing a dependent change.
+1. Create a separate development branch or disposable clone from the downstream
+   source commit. Apply existing patches in order before developing a dependent change.
    For a backport, inspect the upstream commit and its prerequisites, then
    use git cherry-pick -x in that development clone. Do not merge master.
 2. Keep one change per commit. Use git format-patch -1 --stdout COMMIT to
@@ -17,11 +20,11 @@ unique four-digit sequence and a .patch extension.
    Avoid binary diffs, mode-only changes and rename-only patches because
    EL8 RPM applies textual patches with patch -p1.
 3. Copy the patch into packaging/patches and append its basename to series.
-   Run make -C hpcf3 source. The driver checks and applies each patch to a
+   Commit the patch and queue metadata, then run make -C hpcf3 source. The driver checks and applies each patch to a
    temporary tree so later checks include earlier changes. It rejects duplicate
    content, unsafe names, symlinks and failed applications. Review the resulting
    PatchN and %patchN -p1 -F0 lines in artifacts/SPECS/openpbs.spec.
-4. Update CHANGELOG.md and choose a new release. Run the following from the
+4. Commit CHANGELOG.md and choose a new release. Run the following from the
    repository root and inspect the logs, metadata and packaged patches.
 
 ```sh
