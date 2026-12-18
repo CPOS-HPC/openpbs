@@ -1,5 +1,7 @@
 # Cgroups v1 isolation checks
 
+See the [two-L40 reservation results](L40-RESULTS.md) for the installed 23.06.06 execution node.
+
 ## Reproduced without GPU hardware
 
 Start a fresh [isolated Rocky 8.10 guest](../vm/README.md) with the new
@@ -81,14 +83,15 @@ For external telemetry retain the server identity, full job ID, submission
 epoch, run_count, host and assigned GPU UUIDs at each attempt. Never use
 the CUDA ordinal as a stable identity. The hook's transient file is keyed
 only by job ID. Read it during that attempt and keep sampling and storage
-outside PBS. The physical GPU matrix, driver versions, MIG, cgroups v2
-and multi-host GPU allocations remain unqualified here.
+outside PBS. The [reservation results](L40-RESULTS.md) cover whole GPUs
+on a v1 execution node. Physical v2, MIG and multi-host GPU allocations
+remain unqualified.
 
 ### Pending hardware evidence
 
 - [ ] Record the exact RPM hashes, kernel, driver, request support and
   controller configuration on an approved, isolated physical host.
-- [ ] Compare visible and opened devices, CUDA UUIDs and cgroup access
+- [x] Compare visible and opened devices, CUDA UUIDs and cgroup access
   for CPU-only, one-GPU, multi-GPU and concurrent jobs.
 - [ ] Recheck after restart and rerun, verify the neighboring job stayed
   isolated and confirm removal of each grant before reusing the devices.
