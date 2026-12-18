@@ -21,8 +21,9 @@ Discard the overlay after testing. Do not apply this configuration to a
 GPU host.
 
 Observed on Rocky Linux 8.10, kernel 4.18.0-553.el8_10.x86_64, SELinux
-enforcing, cgroups v1 and the 26.12.02-1.hardened.el8 server RPM identified
-in the [VM evidence](../../docs/VM-RESULTS-26.12.02-1.md):
+enforcing, cgroups v1 and the hardened server RPMs identified in the
+[26.12.02](../../docs/VM-RESULTS-26.12.02-1.md) and
+[26.12.03](../../docs/VM-RESULTS-26.12.03-1.md) VM results:
 
 - The memory parent limit equaled MemTotal minus 512 MiB. With 12,010,660
   KiB visible the scheduler reported 11,216 MiB, accounting for the
@@ -43,6 +44,7 @@ Run the offline validator anywhere in a checkout with PTL dependencies:
 
 ```sh
 PYTHONPATH=test/fw python3 -B packaging/tests/gpu/test_policy.py
+python3 -B packaging/tests/gpu/test_hook.py
 ```
 
 Only run the following smoke test on a dedicated, idle, single-host PBS
@@ -56,7 +58,9 @@ discovery and a reviewed restrictive allow list. Expose ngpus as a
 consumable host resource in the scheduler. Require at least two distinct
 non-MIG NVIDIA GPUs, matching nvidia-smi and libcuda.so.1, device node
 permissions for labjob, and no unrelated workload. Do not use the
-GPU-free fixture above. The environment gate is explicit opt-in.
+GPU-free fixture above. Use the standard local /etc/pbs.conf without a
+failover pair or PBS routing overrides. The script checks for unrelated
+jobs again before the restart. The environment gate is explicit opt-in.
 
 ```sh
 OPENPBS_GPU_LAB="$(hostname)" OPENPBS_GPU_LEGACY=1 PYTHONPATH=test/fw \
@@ -79,3 +83,12 @@ the CUDA ordinal as a stable identity. The hook's transient file is keyed
 only by job ID. Read it during that attempt and keep sampling and storage
 outside PBS. The physical GPU matrix, driver versions, MIG, cgroups v2
 and multi-host GPU allocations remain unqualified here.
+
+### Pending hardware evidence
+
+- [ ] Record the exact RPM hashes, kernel, driver, request support and
+  controller configuration on an approved, isolated physical host.
+- [ ] Compare visible and opened devices, CUDA UUIDs and cgroup access
+  for CPU-only, one-GPU, multi-GPU and concurrent jobs.
+- [ ] Recheck after restart and rerun, verify the neighboring job stayed
+  isolated and confirm removal of each grant before reusing the devices.

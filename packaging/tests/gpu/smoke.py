@@ -39,14 +39,19 @@ def inventory():
         mode = gpu.findtext('mig_mode/current_mig')
         require(mode in (None, 'Disabled', 'N/A'), 'MIG mode requires a separate test')
         name = 'nvidia' + str(int(gpu.findtext('minor_number')))
-        result[name] = gpu.findtext('uuid')
+        identifier = gpu.findtext('uuid') or ''
+        require(name not in result and re.fullmatch(
+            r'GPU-[\da-fA-F]{8}(?:-[\da-fA-F]{4}){3}-[\da-fA-F]{12}', identifier),
+            'Missing or ambiguous physical GPU identity')
+        result[name] = identifier
     require(len(result) >= 2 and len(set(result.values())) == len(result), 'Need two physical GPUs')
     return result
 
 
 def verify(grants, devices, rules, probe, count):
-    names = {name for name in grants if name.startswith('nvidia')}
-    require(len(names) == count and names <= devices.keys(), 'Wrong device grant')
+    granted = [name for name in grants if name.startswith('nvidia')]
+    names = set(granted)
+    require(len(granted) == len(names) == count and names <= devices.keys(), 'Wrong device grant')
     uuids = {devices[name][0] for name in names}
     for name, (_, major, minor) in devices.items():
         rights = set()
@@ -75,13 +80,17 @@ def main():
     host = socket.gethostname()
     require(os.geteuid() == 0 and os.getenv('OPENPBS_GPU_LAB') == host and DEVICES.is_dir(),
             'Set OPENPBS_GPU_LAB to the exact dedicated cgroups v1 test hostname')
+    require(not any(os.getenv(key) for key in
+                    ('PBS_CONF_FILE', 'PBS_DEFAULT', 'PBS_SERVER', 'PBS_PRIMARY', 'PBS_SECONDARY')),
+            'Remove PBS routing overrides before testing the local lab')
+    conf = dict(line.split('=', 1) for line in Path('/etc/pbs.conf').read_text().splitlines()
+                if line.startswith(('PBS_SERVER=', 'PBS_HOME=', 'PBS_PRIMARY=', 'PBS_SECONDARY=')))
+    require(conf['PBS_SERVER'] in (host, socket.getfqdn(), host.split('.')[0])
+            and conf['PBS_HOME'] == str(HOME) and not conf.get('PBS_PRIMARY')
+            and not conf.get('PBS_SECONDARY'), 'Must target the local lab server')
     require(output('pgrep', '-xc', 'pbs_server.bin') == '1' and
             output('pgrep', '-xc', 'pbs_mom') == '1' and not output(BIN + 'qselect'),
             'Requires an idle isolated local MoM')
-    conf = dict(line.split('=', 1) for line in Path('/etc/pbs.conf').read_text().splitlines()
-                if line.startswith(('PBS_SERVER=', 'PBS_HOME=')))
-    require(conf['PBS_SERVER'] in (host, socket.getfqdn(), host.split('.')[0])
-            and conf['PBS_HOME'] == str(HOME), 'Must target the local lab server')
     server = Server(host, stat=False)
     server.set_op_mode(PTL_CLI)
     status, = server.status(SERVER)
@@ -149,8 +158,10 @@ done
         first, report = sample(left, 1)
         second, other = sample(right, 1)
         require(first.isdisjoint(second), 'Concurrent grants overlap')
+        require(set(output(BIN + 'qselect').splitlines()) == active,
+                'Unexpected jobs before server restart')
         mom = output('pgrep', '-xo', 'pbs_mom')
-        sp.check_call([BIN + 'qterm', '-t', 'quick'])
+        sp.check_call([BIN + 'qterm', '-t', 'quick'], timeout=60)
         wait_for(lambda: sp.call(['pgrep', '-x', 'pbs_server.bin'], stdout=sp.DEVNULL) == 1,
                  'Server did not stop')
         sp.check_call(['/opt/pbs/libexec/pbs_init.d', 'start'], timeout=180)
