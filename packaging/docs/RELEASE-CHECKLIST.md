@@ -1,6 +1,21 @@
 # Release gates for 26.12.01-2.el8
 
-## Passed in the local lab
+## Release 2 validation
+
+- [x] Build nine binary RPMs and one SRPM from commit 7d87af7a. Verify
+  the source archive, package metadata, checksums and SRPM rebuild.
+- [x] Upgrade the original 26.12.01 release 1 to release 2 on three
+  offline Rocky 8.10 guests covering server plus devel, execution and
+  client. All RPM transactions passed and pbs.conf was byte-identical
+  immediately after each upgrade.
+- [x] Enable the local MoM on the upgraded server guest. Start PBS,
+  complete a job with exit 0, delete a held job and stop the service.
+  Local transcripts are in artifacts/logs/release-2.
+
+## Prior release 1 evidence
+
+The large-history and mixed-version runs below used the previous packages.
+They have not been repeated on release 2.
 
 - [x] Preserve 23.06 branch and artifacts. Verify both parent SHAs, upstream
   ancestry and all 85 entries in the delta ledger.
