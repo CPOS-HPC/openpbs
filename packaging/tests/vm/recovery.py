@@ -18,8 +18,9 @@ def require(ok, message):
         raise SystemExit(message)
 
 
-def probe(*args):
-    result = sp.run(['runuser', '-u', 'labjob', '--', 'timeout', '-k', '1', '5',
+def probe(*args, owner=True):
+    prefix = ['runuser', '-u', 'labjob', '--'] if owner else []
+    result = sp.run(prefix + ['timeout', '-k', '1', '5',
                      '/opt/pbs/bin/' + args[0], *args[1:]], stdout=sp.PIPE,
                     stderr=sp.DEVNULL, universal_newlines=True, timeout=15)
     return result.stdout if result.returncode == 0 else ''
@@ -62,7 +63,8 @@ def benchmark():
             else:
                 time.sleep(2)
                 continue
-        nodes = probe('pbsnodes', '-av')
+        # The server suppresses the MoM version for ordinary users.
+        nodes = probe('pbsnodes', '-av', owner=False)
         # A persisted version alone does not establish a new registration.
         records = []
         for path in sorted(logs.glob('[0-9]*')):
@@ -76,6 +78,8 @@ def benchmark():
             milestone('mom_s')
             results['node_state'] = state.group(1)
             break
+        require(time.monotonic() - start - results['qstat_s'] < 180,
+                'MoM registration timeout ' + repr(results))
         time.sleep(1)
     else:
         raise SystemExit('PBS readiness timeout ' + repr(results))

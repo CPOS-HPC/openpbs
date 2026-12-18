@@ -169,7 +169,8 @@ Report the median and range of each BENCHMARK metric with the installed
 NEVRA. The monotonic clock starts before the asynchronous service request.
 Process visibility is polled at 250 ms. The first successful job-owner
 `qstat -Bf` includes authentication, retry delay (2 s) and a bounded
-command timeout (5 s). MoM readiness is the first subsequent observation
+command timeout (5 s). The guest administrator checks the MoM version because it is hidden
+from ordinary owners. MoM readiness is the first subsequent observation
 of a new registration log and a matching usable or administratively
 offline node, checked once per second. Report a lost offline bit as a
 separate release failure. Keep dispatch disabled. Guest boot, population
