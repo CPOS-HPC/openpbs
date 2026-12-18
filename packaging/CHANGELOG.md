@@ -1,5 +1,11 @@
 # Release history
 
+## 26.12.01-3.el8 (optional compatibility build)
+
+* Match the supplied Rocky 8.8 RPM compiler and linkage evidence.
+* Verify the result against pinned DWARF, ELF and scriptlet metadata.
+* Keep release 2 as the default hardened build in a separate output tree.
+
 ## 26.12.01-2.el8
 
 * Use a numeric RPM release with the distribution suffix.

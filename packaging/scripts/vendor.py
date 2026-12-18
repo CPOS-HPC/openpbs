@@ -53,13 +53,16 @@ def binary(path, debug):
 
 def inspect(directory, evr):
     files = {r: directory / ('openpbs-'+r+'-'+evr+'.x86_64.rpm') for r in packages}
-    result = dict(roles={}, elf={})
+    result = dict(roles={}, elf={}, scriptlets={})
     for role, package in files.items():
         check(package.is_file(), 'Missing '+str(package))
         sp.check_call(['rpm', '-K', str(package)], stdout=sp.DEVNULL)
         fmt = '%{NEVRA}.rpm\n%{RPMVERSION} %{PREFIXES} %{PAYLOADCOMPRESSOR} %{PAYLOADFLAGS}\n%{OPTFLAGS}'
         name, header, opts = output('rpm', '-qp', '--qf', fmt, package).splitlines()
         check(name == package.name, name)
+        if role in roles + ['devel']:
+            scripts = output('rpm', '-qp', '--scripts', package).replace(evr.split('-')[0], '@VERSION@')
+            result['scriptlets'][role] = hashlib.sha256(scripts.encode()).hexdigest()
         for key, value in [('header', header), ('optflags', opts)]:
             check(result.setdefault(key, value) == value, 'Inconsistent '+key+' for '+name)
     with tempfile.TemporaryDirectory() as tmp:
@@ -88,9 +91,11 @@ def inspect(directory, evr):
     return result
 
 
-def compare(expected, actual):
+def compare(expected, actual, downstream=False):
     # The new upstream JSON library is the only allowed link expansion.
     lib = '/opt/pbs/lib/libpbsjson.so.0.0.0'
+    if downstream:
+        check(lib in actual['elf'], 'Missing JSON library')
     if lib in actual['elf']:
         data = actual['elf'].pop(lib)
         model = expected['elf']['/opt/pbs/lib/libpbs.so.0.0.0']
@@ -106,7 +111,7 @@ def compare(expected, actual):
             for dep in ['libcjson.so.1', 'libpbsjson.so.0']:
                 check(dep in deps, 'Missing '+dep+' for '+cmd)
                 deps.remove(dep)
-    for k in ['header', 'optflags', 'roles']:
+    for k in ['header', 'optflags', 'scriptlets', 'roles']:
         check(actual[k] == expected[k], 'Vendor mismatch in '+k)
     check(set(actual['elf']) == set(expected['elf']), 'Vendor ELF set mismatch')
     for name, data in expected['elf'].items():
@@ -125,4 +130,4 @@ if __name__ == '__main__':
                   'Unexpected reference RPM '+name)
     observed = inspect(Path(directory), evr)
     Path(report).write_text(json.dumps(observed, sort_keys=True, indent=2)+'\n')
-    compare(expected, observed)
+    compare(expected, observed, evr != '23.06.06-0')

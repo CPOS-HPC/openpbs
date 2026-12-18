@@ -1,4 +1,5 @@
 {
+  "scriptlets": {"server": "44bf0c309865c1a77ac58ac229de8bbd0ee8effc80e454655a254cd3a200058e", "execution": "cbf6fdac6e76677902036ad9dd8d1291408e2925ee222c4da372ec6bc36a77ee", "client": "13da175270a03a9e7ede7ed7440be06cd53852e0baad3a481ee95e66d1316675", "devel": "73700e861522d95cbd5c9f08159ad075d223c71b2d97136202015ec119de1177"},
   "elf": {
     "/opt/pbs/bin/pbs_attach": {"flags": "EXEC RELRO lazy", "libs": ["libc.so.6", "libcrypt.so.1", "libcrypto.so.1.1", "libdl.so.2", "libpbs.so.0", "libpthread.so.0", "libz.so.1"], "paths": ["RPATH=/opt/pbs/lib"], "producers": ["GNU C17 8.5.0 20210514 -mtune=generic -march=x86-64 -g -O2"]},
     "/opt/pbs/bin/pbs_hostn": {"flags": "EXEC RELRO lazy", "libs": ["libc.so.6", "libcrypt.so.1", "libcrypto.so.1.1", "libdl.so.2", "libpbs.so.0", "libpthread.so.0", "libz.so.1"], "paths": ["RPATH=/opt/pbs/lib"], "producers": ["GNU C17 8.5.0 20210514 -mtune=generic -march=x86-64 -g -O2"]},

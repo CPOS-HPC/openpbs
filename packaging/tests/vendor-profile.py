@@ -25,6 +25,15 @@ class VendorGate(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, field):
                     vendor.compare(self.ref, observed)
 
+    def test_wrong_home_or_db_user(self):
+        self.candidate['scriptlets']['server'] = 'changed'
+        with self.assertRaisesRegex(SystemExit, 'scriptlets'):
+            vendor.compare(self.ref, self.candidate)
+
+    def test_missing_json(self):
+        with self.assertRaisesRegex(SystemExit, 'Missing JSON'):
+            vendor.compare(self.ref, self.candidate, downstream=True)
+
     def test_missing_role_file(self):
         self.candidate['roles']['client'].pop()
         with self.assertRaisesRegex(SystemExit, 'roles'):

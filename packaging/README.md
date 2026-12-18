@@ -18,6 +18,7 @@ The source archive contains the committed downstream tree except packaging/.
 The SRPM includes the rendered SPEC and any extra packaging patches.
 Keep unsigned packages out of production pending the release gates.
 
+* [Official RPM comparison and optional compatible build](docs/OFFICIAL-BUILD.md)
 * [Rocky VM results](docs/VM-RESULTS-26.12.01-2.md) · [VM runner](tests/vm/README.md)
 * [Build and test](docs/BUILD.md) · [Version policy](docs/VERSIONING.md)
 * [Upstream synchronization](docs/UPSTREAM-SYNC.md) · [85-commit review](docs/UPSTREAM-DELTA-26.12.01.md)
