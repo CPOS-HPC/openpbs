@@ -119,3 +119,22 @@ Use a full clone. The source audit compares each tar entry with its Git blob
 and mode. The build must be clean, including new untracked files.
 The old artifacts-23.06.06 directory is outside the clean target.
 For service-level tests see [the VM procedure](UPGRADE-23.06.06-TO-26.12.01.md).
+
+## Pull request evidence
+
+The Rocky 8 RPM gates workflow runs on develop and packaging branch pushes
+and pull requests. It uses a clean checkout per profile. On a disposable
+x86_64 Docker runner reproduce a job with
+`PROFILE=hardened bash packaging/tests/ci-rocky8.sh` or use `PROFILE=compat`
+in a second fresh checkout. Only image provisioning needs network access.
+Both stages use the existing Make targets. The role tests install the
+verified primary packages into independent containers.
+
+Match the artifact's commit to downstream_commit in manifests/build-info.json.
+A PR run tests GitHub's merge ref. For release review use the successful
+push run at the actual merged SHA. Retain its artifact ID and GitHub digest
+with the release record before the 30-day expiry. Check both checksum lists
+from their respective output directories and the bundle digest. The builder
+RPM inventory and image IDs accompany the logs. Failure logs are uploaded
+as well. A failed run cannot qualify a candidate. These gates do not start
+a service or replace PTL, rollback review, signing or release approval.
