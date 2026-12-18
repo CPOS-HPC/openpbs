@@ -4,7 +4,7 @@ set -Eeuo pipefail
 for tool in qstat qsub; do
     result=$("/opt/pbs/bin/$tool" --version 2>&1)
     echo "$tool $result"
-    [[ $result == *23.06.06* ]]
+    [[ $result == "pbs_version = ${1:?expected version}" ]]
 done
 [[ $(stat -c %a:%u:%g /opt/pbs/sbin/pbs_iff) == 4755:0:0 ]]
 count=0

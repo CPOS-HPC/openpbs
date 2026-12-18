@@ -16,7 +16,10 @@ mode = sys.argv[2]
 reports = work / 'manifests'
 report = reports / 'build-info.json'
 info = json.loads(report.read_text())
-version = '23.06.06'
+from versioning import version, check_version, upstream
+check_version()
+if info['version'] != version or info['upstream_commit'] != upstream:
+    raise SystemExit('Manifest version or upstream mismatch')
 release = info['downstream_release']
 roles = {'server', 'execution', 'client', 'devel'}
 debug = {'debuginfo', 'debugsource', 'server-debuginfo', 'client-debuginfo', 'execution-debuginfo'}
@@ -100,6 +103,9 @@ def inspect(role, data):
         require(files['/etc/profile.d/pbs.'+ext][3] == 'cn', 'Expected config(noreplace)')
     require('pbs_postinstall '+role in data['--scripts'] and 'pbs_preuninstall' in data['--scripts'],
             'Missing lifecycle script')
+    require('cjson' in data['-qpR'].splitlines(), 'Missing cjson')
+    if role != 'client':
+        require('chkconfig' in data['-qpR'].splitlines(), 'Missing chkconfig')
     require('libc.so.6' in data['-qpR'], 'Missing ELF dependencies')
     db = rpm.TransactionSet()
     for dep in data['-qpR'].splitlines():
@@ -136,8 +142,11 @@ for filename, expected_hash in info['artifact_sha256'].items():
     require(hashlib.sha256((work / filename).read_bytes()).hexdigest() == expected_hash,
             'Manifest digest mismatch '+filename)
 sp.check_call(['sha256sum', '-c', 'checksums/SHA256SUMS'], cwd=str(work))
-for a, b in [('0', '0.hpcf3.1.el8'), ('0.hpcf3.1.el8', '0.hpcf3.2.el8')]:
-    require(rpm.labelCompare(('0', version, a), ('0', version, b)) < 0, 'EVR failure')
+evrs = [('0', '23.06.06', '0'), ('0', '23.06.06', '0.hpcf3.1.el8'),
+        ('0', '26.12.01', '1.hpcf3.el8'), ('0', '26.12.01', '2.hpcf3.el8'),
+        ('0', '26.12.02', '1.hpcf3.el8')]
+for a, b in zip(evrs, evrs[1:]):
+    require(rpm.labelCompare(a, b) < 0, 'EVR failure')
     print('EVR OK', a, '<', b)
 packages = sorted(work.glob('RPMS/*/*.rpm'))
 expected = roles if info['slim'] else roles | debug
