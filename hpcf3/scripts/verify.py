@@ -10,17 +10,19 @@ import sys
 import tempfile
 
 import rpm
+from versioning import version, check_version, upstream
 
 work = Path(sys.argv[1])
 mode = sys.argv[2]
 reports = work / 'manifests'
 report = reports / 'build-info.json'
 info = json.loads(report.read_text())
-from versioning import version, check_version, upstream
 check_version()
 if info['version'] != version or info['upstream_commit'] != upstream:
     raise SystemExit('Manifest version or upstream mismatch')
 release = info['downstream_release']
+if not re.fullmatch(r'[1-9][0-9]*\.hpcf3\.el8', release):
+    raise SystemExit('Unexpected downstream release')
 roles = {'server', 'execution', 'client', 'devel'}
 debug = {'debuginfo', 'debugsource', 'server-debuginfo', 'client-debuginfo', 'execution-debuginfo'}
 fmt = '[%{FILENAMES}|%{FILEMODES:perms}|%{FILEUSERNAME}|%{FILEGROUPNAME}|%{FILEFLAGS:fflags}|%{FILELINKTOS}\\n]'

@@ -4,9 +4,9 @@ RUN dnf -y install dnf-plugins-core && dnf -y module enable postgresql:10
 FROM base AS test
 RUN dnf -y install cjson chkconfig postgresql-server postgresql-contrib postfix hostname hwloc-libs \
     libical libedit python3 tcl tk libXft libSM libICE libstdc++ ncurses-libs \
-    binutils findutils systemd procps-ng tar gzip && \
+    shadow-utils util-linux binutils findutils systemd procps-ng tar gzip && \
     rpm -q --qf '%{VERSION}\n' postgresql-server | grep -Fx 10.23 && dnf clean all
-COPY tests/installed.sh /installed.sh
+COPY tests/installed.sh tests/hook.sh tests/database.sh /
 
 FROM base AS builder
 COPY packaging/rpm/openpbs.spec /tmp/openpbs.spec

@@ -117,6 +117,7 @@ def prepare():
 def build(action):
     rebuild = action == 'rebuild'
     work = out / 'rebuild' if rebuild else out
+    source_commit = pin
     if rebuild:
         check()
         srpm = out / ('SRPMS/openpbs-%s-%s.hpcf3.el8.src.rpm' % (version, release))
@@ -124,8 +125,12 @@ def build(action):
         prior = json.loads((out / 'manifests/build-info.json').read_text())
         require(prior['artifact_sha256'].get(str(srpm.relative_to(out))) == digest(srpm),
                 'SRPM differs from build manifest')
-        require(prior['downstream_commit'] == pin and prior['upstream_commit'] == upstream,
-                'Check out the SRPM source commit before rebuilding')
+        source_commit = prior['downstream_commit']
+        require(re.fullmatch('[0-9a-f]{40}', source_commit) and prior['upstream_commit'] == upstream,
+                'Invalid SRPM provenance')
+        run('git', 'merge-base', '--is-ancestor', source_commit, pin)
+        run('git', 'diff', '--exit-code', source_commit, pin, '--', '.', ':(exclude)hpcf3')
+        os.environ['SOURCE_DATE_EPOCH'] = str(prior['source_date_epoch'])
         if work.exists():
             shutil.rmtree(str(work))
         work.mkdir()
@@ -141,9 +146,9 @@ def build(action):
             shutil.rmtree(str(work / sub))
     info = dict(upstream_repository='https://github.com/openpbs/openpbs',
                 upstream_ref='master', upstream_commit=upstream, version=version, vendor='hpcf3',
-                downstream_commit=query('git', 'rev-parse', 'HEAD'),
+                downstream_commit=source_commit, driver_commit=pin,
                 downstream_dirty=bool(query('git', 'status', '--porcelain')),
-                downstream_release=release+'.hpcf3.el8', source_date_epoch=int(epoch),
+                downstream_release=release+'.hpcf3.el8', source_date_epoch=int(os.environ['SOURCE_DATE_EPOCH']),
                 build_timestamp_utc=datetime.datetime.utcnow().isoformat()+'Z',
                 os_release=Path('/etc/rocky-release').read_text().strip(),
                 architecture=os.uname().machine, gcc_version=query('gcc', '--version').splitlines()[0],
@@ -180,6 +185,8 @@ def build(action):
         h+'  '+p+'\n' for p, h in info['artifact_sha256'].items()))
     info['build_result'] = 'success'
     report.write_text(json.dumps(info, indent=2)+'\n')
+    if not rebuild:
+        run(sys.executable, base / 'tests/source-audit.py')
     if rebuild:
         run(sys.executable, base / 'scripts/verify.py', work, srpm)
 
@@ -219,6 +226,7 @@ elif action in ('rpm', 'srpm', 'rebuild', 'verify', 'compare'):
     print('Log:', out / 'logs' / filename, flush=True)
     with (out / 'logs' / filename).open('w') as log:
         if action in ('verify', 'compare'):
+            run(sys.executable, base / 'tests/source-audit.py')
             run(sys.executable, base / 'scripts/verify.py', out, action)
         else:
             build(action)
