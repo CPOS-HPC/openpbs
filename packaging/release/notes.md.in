@@ -1,0 +1,44 @@
+CPOS-HPC downstream builds for **Rocky Linux x86_64**. Choose your Rocky major version and **one** build profile. 新安裝建議使用 **hardened**。兩版套件名稱相同，請勿混用。
+
+| Rocky Linux | Hardened ZIP | Compat ZIP | PostgreSQL tested |
+|---|---|---|---|
+| 8.10 | [hardened](https://github.com/@REPO@/releases/download/@TAG@/openpbs-@TAG@.hardened.el8.x86_64.zip) | [compat](https://github.com/@REPO@/releases/download/@TAG@/openpbs-@TAG@.compat.el8.x86_64.zip) | 10.23 |
+| 9 | [hardened](https://github.com/@REPO@/releases/download/@TAG@/openpbs-@TAG@.hardened.el9.x86_64.zip) | [compat](https://github.com/@REPO@/releases/download/@TAG@/openpbs-@TAG@.compat.el9.x86_64.zip) | 13.x |
+| 10 | [hardened](https://github.com/@REPO@/releases/download/@TAG@/openpbs-@TAG@.hardened.el10.x86_64.zip) | [compat](https://github.com/@REPO@/releases/download/@TAG@/openpbs-@TAG@.compat.el10.x86_64.zip) | 16.x |
+
+[SHA256SUMS](https://github.com/@REPO@/releases/download/@TAG@/SHA256SUMS) · [安裝說明 / Installation guide](https://github.com/@REPO@/releases/download/@TAG@/INSTALL.md) · [Build commit](https://github.com/@REPO@/commit/@SHA@)
+
+Each ZIP contains nine binary RPMs, one SRPM, build metadata, licenses and an internal checksum list. Server, execution, client and devel RPMs are also available individually below. The RPMs are **unsigned**. SHA-256 verifies file integrity. Follow your site's signing policy.
+
+### 強化版與相容版 · Build profiles
+
+| Profile | Compiler and linker policy | Executable policy for the server, MoM and qsub |
+|---|---|---|
+| **hardened** (default) | Native Rocky hardening flags | PIE, full RELRO, immediate binding |
+| **compat** | `-g -O2` and direct hwloc linkage, modeled on OpenPBS 23.06.06 for Rocky 8.8 | Non-PIE, partial RELRO, lazy binding |
+
+Both profiles use the same source. Compat reproduces selected build settings. Each target uses its own native ABI and toolchain. [Comparison details](https://github.com/@REPO@/blob/@TAG@/packaging/docs/OFFICIAL-BUILD.md)
+
+### 全新安裝 · Fresh installation
+
+1. Download a ZIP and `SHA256SUMS` to a new directory. Use the [guide](https://github.com/@REPO@/releases/download/@TAG@/INSTALL.md) for repositories, database requirements and other roles.
+2. For a Rocky 9 hardened server with dependencies available, run the following in Bash. Stop if any check fails.
+
+```bash
+(
+  set -euo pipefail
+  file=openpbs-@TAG@.hardened.el9.x86_64.zip
+  awk -v file="$file" '$2 == file' SHA256SUMS | sha256sum -c -
+  mkdir pbs-el9
+  unzip -q "$file" -d pbs-el9
+  cd pbs-el9
+  sha256sum -c SHA256SUMS
+  sudo dnf install ./RPMS/x86_64/openpbs-server-@TAG@.hardened.el9.x86_64.rpm
+)
+```
+
+3. Set `PBS_SERVER` in `/etc/pbs.conf` to the resolvable controller name. For a single-host server that also runs jobs, set `PBS_START_MOM=1`. On server and execution hosts run `sudo systemctl enable --now pbs`. Check connectivity with `/opt/pbs/bin/qstat -B` after startup. Client-only hosts do not run a service.
+
+### 驗證範圍 · Validation
+
+[All six tag CI jobs passed](https://github.com/@REPO@/actions/runs/@RUN@). Each ran offline tests, package verification, an SRPM rebuild, role installation checks, a PostgreSQL dump and restore, and a Python hook test. Both cgroups hooks remain disabled by default. Live cluster upgrades, rollback and physical GPU qualification are separate from these container checks.

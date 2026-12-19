@@ -123,8 +123,9 @@ For service-level tests see [the VM procedure](UPGRADE-23.06.06-TO-26.12.01.md).
 ## Pull request evidence
 
 The [Rocky Linux RPM gates workflow](../../.github/workflows/rocky8-rpm.yml)
-runs on pushes and pull requests targeting `develop` or `packaging/**`, and
-on manual dispatch. Each release runs both hardened and compat in separate
+runs on pushes and pull requests targeting `develop` or `packaging/**`,
+on manual dispatch and on [version tag pushes](VERSIONING.md#publishing-a-release).
+Each release runs both hardened and compat in separate
 jobs. The EL8 check names and artifact prefixes stay unchanged.
 
 | ROCKY_VERSION | Native RPM target | PostgreSQL | Artifact prefix |
@@ -146,8 +147,8 @@ PostgreSQL dump and restore, schema checks and a Python hook. The EL8
 upgrade procedure still requires PostgreSQL 10.23.
 
 Match the artifact's commit to downstream_commit in manifests/build-info.json.
-A PR run tests GitHub's merge ref. For release review use the successful
-push run at the actual merged SHA. Retain its artifact ID and GitHub digest
+A PR run tests GitHub's merge ref. Release assets come from the successful
+tag run at the tagged SHA. Retain its artifact IDs and GitHub digests
 with the release record before the 30-day expiry. Check both checksum lists
 from their respective output directories and the bundle digest. The builder
 RPM inventory and image IDs accompany the logs. Failure logs are uploaded

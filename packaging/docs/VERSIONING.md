@@ -26,3 +26,37 @@ suffix. The default is 26.12.05-1.hardened.el8. Both profiles supersede
 26.12.04-1.hardened.el8. RPM orders 1.compat.el8 below 1.hardened.el8
 for each software version. Keep the profiles in separate repositories.
 Preserve upstream Vendor attribution and keep the role names unchanged.
+
+## Publishing a release
+
+Push one new `YY.MM.PP-N` tag without a `v` prefix. Use the commit containing
+the intended version, spec files and workflow. For example, after preparing
+the next revision, run these commands from a clean checkout of that commit.
+
+```bash
+tag="$(sed -n 's/^VERSION=//p' packaging/VERSION)-$(sed -n 's/^RELEASE=//p' packaging/VERSION)"
+python3 -B packaging/scripts/release.py check-tag "$tag" &&
+  git tag -a "$tag" -m "OpenPBS $tag" &&
+  git push origin "refs/tags/$tag"
+```
+
+The [RPM workflow](../../.github/workflows/rocky8-rpm.yml) checks the tag
+against `packaging/VERSION`. It builds and tests both profiles on Rocky
+8.10, 9 and 10. All six jobs must succeed. The read-only preparation job
+validates the original bundles against the tested RPMs and the commit,
+profile, source and verification records. On a retry it uses the latest
+attempt for each target within the same workflow run. Branch pushes, pull
+requests and manual runs also check the bundles but cannot publish.
+
+Only a new tag push enables the write job. It checks the remote tag,
+creates a draft with six original ZIPs, 24 role RPMs, `INSTALL.md` and
+`SHA256SUMS`, then checks GitHub's asset digests and the tag again before
+publishing. Each ZIP includes its SRPM, debug packages and checksums.
+The [templates](../release/) generate the installation guide and release
+notes. Packages remain unsigned.
+
+Re-run failed jobs for transient failures. If a draft already exists,
+inspect it first. The workflow refuses to overwrite drafts or published
+releases. Remove only a confirmed incomplete draft before retrying.
+Use a new version and tag for changes to committed files. A manual
+dispatch on a tag is a rehearsal.
