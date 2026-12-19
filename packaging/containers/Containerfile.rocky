@@ -26,6 +26,7 @@ COPY tests/installed.sh tests/hook.sh tests/database.sh /
 COPY tests/vm/datastore.sql /vm/datastore.sql
 
 FROM base AS builder
+ARG BUILDER_UID=1000
 COPY rpm/openpbs.spec /tmp/openpbs.spec
 RUN set -eu; \
     if [ "$ROCKY_VERSION" = 8.10 ]; then dnf config-manager --set-enabled powertools; fi; \
@@ -37,6 +38,6 @@ RUN set -eu; \
         rpm -q --qf '%{VERSION}\n' postgresql-contrib | grep -Fx 10.23; \
     fi; \
     dnf clean all; \
-    useradd -m builder
+    useradd -m -u "$BUILDER_UID" builder
 USER builder
 WORKDIR /home/builder

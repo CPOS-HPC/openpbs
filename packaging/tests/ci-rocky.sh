@@ -11,10 +11,13 @@ case ${PROFILE:?select hardened or compat} in
 esac
 [[ ! -e artifacts && $(uname -m) == x86_64 ]]
 [[ $(git rev-parse HEAD) == "${GITHUB_SHA:-$(git rev-parse HEAD)}" ]]
+# The attach test resolves the checkout owner's UID and rejects PID 1.
+BUILDER_UID=$(id -u)
+export BUILDER_UID
 make -C packaging builddeps
 packaging/scripts/builddeps.sh test
 builder() {
-    docker run --rm --network=none --user "$(id -u):$(id -g)" \
+    docker run --rm --init --network=none --user "$BUILDER_UID:$(id -g)" \
         -v "$PWD:/src" -w /src -e HOME=/tmp -e PROFILE \
         "localhost/openpbs-builder:$ROCKY_VERSION" "$@"
 }
