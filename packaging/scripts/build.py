@@ -166,7 +166,7 @@ def build(action):
                 downstream_commit=source_commit, driver_commit=pin,
                 downstream_dirty=bool(query('git', 'status', '--porcelain')),
                 downstream_release=rpm_release+dist, source_date_epoch=int(os.environ['SOURCE_DATE_EPOCH']),
-                build_timestamp_utc=datetime.datetime.utcnow().isoformat()+'Z',
+                build_timestamp_utc=datetime.datetime.now(datetime.timezone.utc).isoformat().replace('+00:00', 'Z'),
                 os_release=Path('/etc/rocky-release').read_text().strip(),
                 architecture=os.uname().machine, gcc_version=query('gcc', '--version').splitlines()[0],
                 rpm_version=query('rpm', '--version'), jobs=int(jobs), slim=slim == '1',
@@ -179,6 +179,9 @@ def build(action):
     report = record / 'build-info.json'
     report.write_text(json.dumps(info, indent=2)+'\n')
     args = ['rpmbuild', '--define', '_topdir '+str(work), '--define', '_smp_mflags -j'+jobs]
+    if action == 'rpm' and dist == '.el10':
+        # RPM 4.19 runs rmbuild after -ba. Keep generated files for the audit below.
+        args.append('--noclean')
     if slim == '1':
         args += ['--define', 'debug_package %{nil}']
     if dist == '.el8' and action != 'srpm' and sp.call(['rpm', '-q', '--quiet', 'libtool-ltdl-devel']) != 0:
@@ -198,6 +201,8 @@ def build(action):
         require('%define pbs_version '+version in (generated / 'openpbs.spec').read_text(),
                 'Generated SPEC mismatch')
         makefile = (generated / 'Makefile').read_text()
+        if dist in ('.el9', '.el10'):
+            require('PYTHON = /usr/bin/python3' in makefile.splitlines(), 'Unexpected Python interpreter')
         info['effective_flags'] = {key: re.search('^'+key+' = *(.*)$', makefile, re.M).group(1)
                                    for key in ('CFLAGS', 'CXXFLAGS', 'CPPFLAGS', 'LDFLAGS', 'hwloc_lib')}
         if profile == 'compat':

@@ -349,6 +349,10 @@ functionality of PBS.
 
 %build
 %set_build_flags
+%if 0%{?rhel} >= 9
+# The build host can have an unversioned Python alias absent from a compute node.
+export PYTHON=%{__python3}
+%endif
 [ -f configure ] || ./autogen.sh
 [ -d build ] && rm -rf build
 mkdir build
