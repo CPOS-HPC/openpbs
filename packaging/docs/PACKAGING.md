@@ -46,11 +46,10 @@ and NEEDED entries. Differences are review evidence. The symbol comparison
 cannot prove type-level ABI compatibility. Use abidiff with matching debug
 data before accepting a library change. Never execute untrusted reference RPMs.
 
-Unsigned artifacts are retained. rpm -K checks package digests here and
-does not authenticate a publisher. After independent review, transfer copies
-to the authorized signing environment. Use its managed rpmsign --addsign
-workflow, verify signatures with the approved public key, regenerate hashes
-for signed copies and publish only through a separately authorized release
-process. Keep signing keys outside builders and source control.
+The six build jobs retain unsigned candidates. A successful digest
+check alone does not authenticate an RPM. The [signing job](RPM-SIGNING.md)
+uses a dedicated environment after all six jobs and bundle checks pass.
+Only the signed copies reach GitHub Releases. Keep private keys outside
+builders and source control.
 
 For a partial comparison run `packaging/scripts/compare-installed.sh` from the repository root. It queries the host RPM database read-only for installed release-0 packages and writes manifests/installed-*.diff. It cannot recover original RPM payloads or validate their signatures.

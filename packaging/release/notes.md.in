@@ -8,7 +8,15 @@ CPOS-HPC downstream builds for **Rocky Linux x86_64**. Choose your Rocky major v
 
 [SHA256SUMS](https://github.com/@REPO@/releases/download/@TAG@/SHA256SUMS) · [安裝說明 / Installation guide](https://github.com/@REPO@/releases/download/@TAG@/INSTALL.md) · [Build commit](https://github.com/@REPO@/commit/@SHA@)
 
-Each ZIP contains nine binary RPMs, one SRPM, build metadata, licenses and an internal checksum list. Server, execution, client and devel RPMs are also available individually below. The RPMs are **unsigned**. SHA-256 verifies file integrity. Follow your site's signing policy.
+Each ZIP contains nine binary RPMs, one SRPM, build metadata, licenses and an internal checksum list. Server, execution, client and devel RPMs are also available individually below. All 60 RPMs and SRPMs are signed after the six CI jobs pass. Each standalone RPM is identical to its signed ZIP member.
+
+### GPG 簽章驗證 · Verify signatures
+
+[Public key](https://github.com/@REPO@/releases/download/@TAG@/RPM-GPG-KEY-openpbs.asc) · [SHA256SUMS.asc](https://github.com/@REPO@/releases/download/@TAG@/SHA256SUMS.asc) · [Verification instructions](https://github.com/@REPO@/releases/download/@TAG@/INSTALL.md)
+
+**Primary key fingerprint** `@FINGERPRINT@`
+
+請透過獨立可信管道核對指紋，再驗證校驗清單和每個 RPM 的簽章。Confirm the fingerprint independently before trusting the key. Verify the detached signature on SHA256SUMS, check the selected ZIP or RPM hash and verify the RPM signatures as described in INSTALL.md.
 
 ### 強化版與相容版 · Build profiles
 
@@ -21,22 +29,8 @@ Both profiles use the same source. Compat reproduces selected build settings. Ea
 
 ### 全新安裝 · Fresh installation
 
-1. Download a ZIP and `SHA256SUMS` to a new directory. Use the [guide](https://github.com/@REPO@/releases/download/@TAG@/INSTALL.md) for repositories, database requirements and other roles.
-2. For a Rocky 9 hardened server with dependencies available, run the following in Bash. Stop if any check fails.
-
-```bash
-(
-  set -euo pipefail
-  file=openpbs-@TAG@.hardened.el9.x86_64.zip
-  awk -v file="$file" '$2 == file' SHA256SUMS | sha256sum -c -
-  mkdir pbs-el9
-  unzip -q "$file" -d pbs-el9
-  cd pbs-el9
-  sha256sum -c SHA256SUMS
-  sudo dnf install ./RPMS/x86_64/openpbs-server-@TAG@.hardened.el9.x86_64.rpm
-)
-```
-
+1. Download the matching ZIP and [INSTALL.md](https://github.com/@REPO@/releases/download/@TAG@/INSTALL.md). Follow the GPG and SHA-256 verification steps in the guide before installation.
+2. Install one role with DNF and local package signature checks enabled. Choose server, execution or client. The matching devel RPM is optional.
 3. Set `PBS_SERVER` in `/etc/pbs.conf` to the resolvable controller name. For a single-host server that also runs jobs, set `PBS_START_MOM=1`. On server and execution hosts run `sudo systemctl enable --now pbs`. Check connectivity with `/opt/pbs/bin/qstat -B` after startup. Client-only hosts do not run a service.
 
 ### 驗證範圍 · Validation

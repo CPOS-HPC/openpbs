@@ -40,15 +40,16 @@ def candidate(root, sha, el, profile):
     return path / 'compat' if profile == 'compat' else path
 
 
-def stage_bundle(root, assets, sha, el, profile):
-    directory = candidate(root, sha, el, profile)
+def bundle_name(el, profile):
+    return 'openpbs-%s.%s.el%s.x86_64.zip' % (TAG, profile, el)
+
+
+def read_bundle(bundle, sha, el, profile):
+    """Validate the exact inventory before exposing any ZIP member to the signer."""
     evr = TAG + '.' + profile + '.el' + el
-    bundle = directory / ('openpbs-' + evr + '.x86_64.zip')
-    require(Path(str(bundle) + '.sha256').read_text().split() ==
-            [digest(bundle.read_bytes()), bundle.name], 'Bundle checksum mismatch ' + evr)
-    binaries = {'RPMS/x86_64/openpbs-%s-%s.x86_64.rpm' % (role, evr): role
+    binaries = {'RPMS/x86_64/openpbs-%s-%s.x86_64.rpm' % (role, evr)
                 for role in ROLES + DEBUG}
-    rpms = set(binaries) | {'SRPMS/openpbs-' + evr + '.src.rpm'}
+    rpms = binaries | {'SRPMS/openpbs-' + evr + '.src.rpm'}
     manifest = 'manifests/build-info.json'
     expected = rpms | {manifest, 'COPYRIGHT', 'LICENSE'}
     if profile == 'compat':
@@ -66,36 +67,46 @@ def stage_bundle(root, assets, sha, el, profile):
                         build_result='success', verification_result='passed')
         for key, value in identity.items():
             require(info[key] == value, 'Unexpected %s in %s' % (key, evr))
+        entries = {}
         for path in expected:
             data = z.read(path)
             require(digest(data) == sums[path], 'Checksum mismatch ' + path)
             if path in rpms:
-                require(info['artifact_sha256'][path] == sums[path] and
-                        data == (directory / path).read_bytes(), 'Unverified RPM ' + path)
-                if binaries.get(path) in ROLES:
-                    (assets / Path(path).name).write_bytes(data)
-    shutil.copyfile(str(bundle), str(assets / bundle.name))
+                require(info['artifact_sha256'][path] == sums[path], 'Unverified RPM ' + path)
+            entries[path] = data
+    return entries, info
+
+
+def stage_bundle(root, dist, sha, el, profile):
+    directory = candidate(root, sha, el, profile)
+    bundle = directory / bundle_name(el, profile)
+    require(Path(str(bundle) + '.sha256').read_text().split() ==
+            [digest(bundle.read_bytes()), bundle.name], 'Bundle checksum mismatch ' + bundle.name)
+    entries, info = read_bundle(bundle, sha, el, profile)
+    for path, data in entries.items():
+        if path.endswith('.rpm'):
+            require(data == (directory / path).read_bytes(), 'Unverified RPM ' + path)
+    shutil.copyfile(str(bundle), str(dist / bundle.name))
     return info['source_sha256']
 
 
-def prepare(root, dist, sha, repo, run):
+def prepare(root, dist, sha):
     check_tag(TAG)
     require(re.fullmatch('[0-9a-f]{40}', sha), 'Invalid commit')
-    assets = dist / 'assets'
-    assets.mkdir(parents=True)
-    sources = {stage_bundle(root, assets, sha, el, profile)
+    dist.mkdir(parents=True)
+    sources = {stage_bundle(root, dist, sha, el, profile)
                for el in TARGETS for profile in PROFILES}
     require(len(sources) == 1, 'Packages have different source digests')
-    for path in (assets / 'INSTALL.md', dist / 'notes.md'):
+    print('Verified six bundles for', TAG, sha)
+
+
+def render_docs(dist, sha, repo, run, fingerprint):
+    for path in (dist / 'assets' / 'INSTALL.md', dist / 'notes.md'):
         text = (base / 'release' / (path.name + '.in')).read_text()
-        for key, value in [('TAG', TAG), ('REPO', repo), ('SHA', sha), ('RUN', run)]:
+        for key, value in [('TAG', TAG), ('REPO', repo), ('SHA', sha), ('RUN', run),
+                           ('FINGERPRINT', fingerprint)]:
             text = text.replace('@' + key + '@', value)
         path.write_text(text)
-    files = sorted(assets.iterdir())
-    require(len(files) == 31, 'Unexpected release asset count')
-    (assets / 'SHA256SUMS').write_text(''.join(
-        digest(f.read_bytes()) + '  ' + f.name + '\n' for f in files))
-    print('Verified six bundles and prepared 32 assets for', TAG, sha)
 
 
 if __name__ == '__main__':
@@ -109,7 +120,6 @@ if __name__ == '__main__':
     if args.command == 'check-tag':
         check_tag(args.tag)
     elif args.command == 'prepare':
-        prepare(args.root, args.dist, os.environ['GITHUB_SHA'], os.environ['GITHUB_REPOSITORY'],
-                os.environ['GITHUB_RUN_ID'])
+        prepare(args.root, args.dist, os.environ['GITHUB_SHA'])
     else:
         parser.error('select check-tag or prepare')
