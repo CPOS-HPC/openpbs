@@ -1,0 +1,93 @@
+# OpenPBS @TAG@ · Rocky Linux x86_64
+
+[Download page / 下載頁面](https://github.com/@REPO@/releases/tag/@TAG@) · [SHA-256](https://github.com/@REPO@/releases/download/@TAG@/SHA256SUMS)
+
+## 選擇版本 · Select a build
+
+CPOS-HPC 提供的下游 RPM，適用於全新安裝。既有叢集請先備份設定和資料庫，另行演練升級及回復。這批 RPM 未簽章。SHA-256 可檢查檔案完整性，無法驗證發行者身分。請遵守站點的簽章政策。
+
+These unsigned downstream packages are for fresh installations. Back up configuration and data and rehearse upgrades and rollback separately. SHA-256 checks integrity. Follow your site's signing policy.
+
+| Rocky Linux | RPM | Tested PostgreSQL |
+|---|---|---|
+| 8.10 | `el8` | 10.23 |
+| 9 | `el9` | 13.x |
+| 10 | `el10` | 16.x |
+
+- **hardened** 預設建議。使用發行版的強化旗標。The default build uses distribution hardening. This includes PIE, RELRO and immediate binding for `pbs_server.bin`, `pbs_mom` and `qsub`.
+- **compat** 適合需要比照官方 23.06.06 建置行為的環境。Uses `-g -O2` and direct hwloc linkage to approximate the observable Rocky 8.8 vendor build settings. The same three executables use non-PIE code, partial RELRO and lazy binding. EL9 and EL10 use their native toolchains and ABIs. This profile does not guarantee vendor binary equivalence.
+- 兩版套件名稱相同，請勿混用。Keep profiles separate. Both have the same RPM names. Choose one Rocky major and one profile per host.
+
+## 1. 準備環境 · Prepare a fresh host
+
+確認主機短名、完整名稱及 PBS 伺服器名稱可解析。使用對應版本的 Rocky BaseOS、AppStream 和 EPEL，視需要啟用 PowerTools（8）或 CRB（9、10）。請在新的 Bash 工作目錄執行。若缺少工具，可先安裝以下套件。
+
+Check hostname resolution and configure the matching Rocky and EPEL repositories. Use PowerTools on EL8 or CRB on EL9/10 as needed. Run the examples in a clean directory using Bash.
+
+```bash
+sudo dnf install unzip dnf-plugins-core epel-release
+command -v curl || sudo dnf install curl
+```
+
+Rocky 8.10 新裝 server 若需選擇 PostgreSQL 10 模組，請在安裝前執行 `sudo dnf module enable postgresql:10`。Do this only on a fresh EL8 server. Leave existing PostgreSQL streams and databases untouched.
+
+## 2. 下載及驗證 · Download and verify
+
+以下自動選擇 Rocky 主版本，預設為 hardened。需要 compat 時請先更改 `profile`。For compat, change only the profile. Stop on any checksum error.
+
+```bash
+profile=hardened
+el=$(rpm --eval '%{rhel}')
+evr="@TAG@.$profile.el$el"
+bundle="openpbs-$evr.x86_64.zip"
+base=https://github.com/@REPO@/releases/download/@TAG@
+(
+  set -euo pipefail
+  test "$(uname -m)" = x86_64
+  curl -fL "$base/SHA256SUMS" -o SHA256SUMS
+  curl -fL "$base/$bundle" -o "$bundle"
+  awk -v file="$bundle" '$2 == file' SHA256SUMS | sha256sum -c -
+  mkdir "$evr"
+  unzip -q "$bundle" -d "$evr"
+  cd "$evr"
+  sha256sum -c SHA256SUMS
+)
+```
+
+兩次校驗均通過後再安裝。若只下載單一 RPM，請以外層校驗清單核對該檔案。For a single RPM, use the release-level SHA256SUMS with the exact filename in place of `$bundle` in the awk command. Each ZIP also includes the source RPM, debug packages, build metadata and license files.
+
+## 3. 安裝一種角色 · Install one role
+
+在同一 Bash 工作階段中選擇一個角色。Set `role` to exactly one of the following. Avoid wildcard installs. The three role RPMs conflict with each other.
+
+| role | 適用主機 | Components |
+|---|---|---|
+| `server` | 控制節點或單機 | Server, scheduler, communication daemon, MoM and CLI |
+| `execution` | 計算節點 | MoM and CLI |
+| `client` | 登入或提交節點 | CLI only |
+
+```bash
+role=server
+pkgdir="./$evr/RPMS/x86_64"
+sudo dnf install "$pkgdir/openpbs-$role-$evr.x86_64.rpm"
+rpm -q "openpbs-$role"
+/opt/pbs/bin/qstat --version
+```
+
+需要開發標頭時可加裝同版 `sudo dnf install "$pkgdir/openpbs-devel-$evr.x86_64.rpm"`。The devel package is optional. RPM scriptlets run post-install setup automatically.
+
+## 4. 設定與檢查 · Configure and check
+
+用 `sudoedit /etc/pbs.conf` 設定 `PBS_SERVER`，所有主機都要指向同一部可解析的控制節點。單機兼作計算節點時，在 server 上設 `PBS_START_MOM=1`。預設安裝路徑為 `/opt/pbs`，資料目錄為 `/var/spool/pbs`。
+
+Set `PBS_SERVER` on every host to the resolvable controller name. On an all-in-one server also set `PBS_START_MOM=1`. Review the settings before starting the service. Run the following on server and execution hosts only, starting the controller first. The client has no PBS service.
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now pbs
+sudo systemctl status pbs --no-pager
+```
+
+伺服器就緒後執行 `/opt/pbs/bin/qstat -B` 檢查連線。依站點需求配置節點、佇列和排程。Both cgroups hooks ship disabled. Configure nodes, queues and scheduling separately. Enable only the hierarchy qualified for your site.
+
+[Build provenance](https://github.com/@REPO@/commit/@SHA@) · [CI results](https://github.com/@REPO@/actions/runs/@RUN@) · [Build profiles](https://github.com/@REPO@/blob/@TAG@/packaging/docs/OFFICIAL-BUILD.md) · [cgroups v2](https://github.com/@REPO@/blob/@TAG@/packaging/docs/CGROUPS-V2.md)
