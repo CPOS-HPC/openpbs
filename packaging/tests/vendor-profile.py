@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import vendor
@@ -31,13 +32,20 @@ class VendorGate(unittest.TestCase):
         for role in vendor.roles:
             self.candidate['roles'][role].append(extra)
         vendor.compare_native(self.ref, self.candidate, 'el9')
+        with patch.object(vendor, 'linker_path_tag', return_value='RPATH'):
+            vendor.compare_native(self.ref, self.candidate, 'el10')
         for item in self.candidate['elf'].values():
             item['paths'] = [p.replace('RPATH=', 'RUNPATH=') for p in item['paths']]
-        vendor.compare_native(self.ref, self.candidate, 'el10')
-        binary = self.candidate['elf']['/opt/pbs/bin/pbs_attach']
-        binary['paths'] = ['RUNPATH=/tmp']
-        with self.assertRaisesRegex(SystemExit, 'Library path mismatch'):
+        with patch.object(vendor, 'linker_path_tag', return_value='RUNPATH'):
             vendor.compare_native(self.ref, self.candidate, 'el10')
+            binary = self.candidate['elf']['/opt/pbs/bin/pbs_attach']
+            for path in ['RUNPATH=/tmp', 'RPATH=/opt/pbs/lib']:
+                binary['paths'] = [path]
+                with self.assertRaisesRegex(SystemExit, 'Library path mismatch'):
+                    vendor.compare_native(self.ref, self.candidate, 'el10')
+
+    def test_native_linker_probe(self):
+        self.assertIn(vendor.linker_path_tag(), ('RPATH', 'RUNPATH'))
 
     def test_wrong_home_or_db_user(self):
         self.candidate['scriptlets']['server'] = 'changed'

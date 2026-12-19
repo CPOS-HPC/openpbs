@@ -17,7 +17,7 @@ for role in server execution client; do
     tar -cf - "${packages[@]}" | "$engine" run --rm -i --network=none \
         --env VERSION="$version" --hostname pbs-test.lab.invalid \
         --add-host pbs-test.lab.invalid:192.0.2.40 --add-host pbs-test:192.0.2.40 \
-        localhost/openpbs-test:8.10 bash -Eeuc '
+        "localhost/openpbs-test:${ROCKY_VERSION:-8.10}" bash -Eeuc '
         cd /tmp
         tar -xf -
         rpm -ivh --test RPMS/x86_64/*.rpm

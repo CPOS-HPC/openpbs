@@ -10,7 +10,8 @@ gate=$(dirname "$(readlink -f "$0")")/vm/datastore.sql
 cd "$tmp"
 initdb --auth-local=peer --auth-host=reject -E UTF8 --locale=C
 pg_ctl -l "$tmp/postgres.log" -o "-k $tmp -h '' -p $PGPORT" -w start
-psql -XAtc 'show server_version' | grep '^10\.23'
+rocky=$(rpm --eval '%{rhel}')
+psql -XAtc 'show server_version' | cut -d' ' -f1 | grep -Fx "$(rpm -q --qf '%{VERSION}' postgresql-server)"
 createdb lab
 psql -X -v ON_ERROR_STOP=1 -d lab -c 'create schema pbs' -f /opt/pbs/libexec/pbs_db_schema.sql
 psql -X -v ON_ERROR_STOP=1 -d lab <<'SQL'
@@ -23,7 +24,7 @@ pg_restore --exit-on-error -d recovered lab.dump
 psql -XAt -d recovered -c "select pbs_schema_version, length(attributes->'large'), defined(attributes,'obsolete') from pbs.info,pbs.server" | grep -Fx '1.5.0|65536|f'
 
 check_schema() {
-    psql -X -v ON_ERROR_STOP=1 -d "$1" -f "$gate"
+    psql -X -v ON_ERROR_STOP=1 -v rocky_major="$rocky" -d "$1" -f "$gate"
 }
 reject_schema() {
     if check_schema incompatible >gate.log 2>&1; then
@@ -34,6 +35,16 @@ reject_schema() {
 }
 check_schema lab
 check_schema recovered
+# The upgrade VM calls the gate without a target and must stay on PG 10.23.
+if [[ $rocky == 8 ]]; then
+    psql -X -v ON_ERROR_STOP=1 -d lab -f "$gate"
+else
+    if psql -X -v ON_ERROR_STOP=1 -d lab -f "$gate" >gate.log 2>&1; then
+        echo 'EL8 upgrade gate accepted a newer PostgreSQL server' >&2
+        exit 1
+    fi
+    grep -F 'Unsupported PostgreSQL server_version_num' gate.log
+fi
 createdb incompatible
 reject_schema 'Missing hstore'
 psql -X -v ON_ERROR_STOP=1 -d incompatible -c 'CREATE EXTENSION hstore'

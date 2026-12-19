@@ -122,13 +122,28 @@ For service-level tests see [the VM procedure](UPGRADE-23.06.06-TO-26.12.01.md).
 
 ## Pull request evidence
 
-The Rocky 8 RPM gates workflow runs on develop and packaging branch pushes
-and pull requests. It uses a clean checkout per profile. On a disposable
-x86_64 Docker runner reproduce a job with
-`PROFILE=hardened bash packaging/tests/ci-rocky8.sh` or use `PROFILE=compat`
-in a second fresh checkout. Only image provisioning needs network access.
-Both stages use the existing Make targets. The role tests install the
-verified primary packages into independent containers.
+The [Rocky Linux RPM gates workflow](../../.github/workflows/rocky8-rpm.yml)
+runs on pushes and pull requests targeting `develop` or `packaging/**`, and
+on manual dispatch. Each release runs both hardened and compat in separate
+jobs. The EL8 check names and artifact prefixes stay unchanged.
+
+| ROCKY_VERSION | Native RPM target | PostgreSQL | Artifact prefix |
+|---|---|---|---|
+| 8.10 | .el8 | 10.23 | rocky8 |
+| 9 | .el9 | 13.x | rocky9 |
+| 10 | .el10 | 16.x | rocky10 |
+
+Use a fresh checkout on a disposable x86_64 Docker runner for each job.
+For example, run `ROCKY_VERSION=10 PROFILE=compat bash packaging/tests/ci-rocky.sh`
+from the repository root. The original `PROFILE=hardened bash packaging/tests/ci-rocky8.sh`
+entry point still selects 8.10. Only image provisioning needs network access.
+
+Each job checks the RPM target, runs offline policy, recovery and accounting
+tests, builds and verifies the RPMs, rebuilds the SRPM in a fresh container
+and checks the package and bundle digests. Separate containers install
+server with devel, execution and client. Server tests run an isolated
+PostgreSQL dump and restore, schema checks and a Python hook. The EL8
+upgrade procedure still requires PostgreSQL 10.23.
 
 Match the artifact's commit to downstream_commit in manifests/build-info.json.
 A PR run tests GitHub's merge ref. For release review use the successful
@@ -137,4 +152,5 @@ with the release record before the 30-day expiry. Check both checksum lists
 from their respective output directories and the bundle digest. The builder
 RPM inventory and image IDs accompany the logs. Failure logs are uploaded
 as well. A failed run cannot qualify a candidate. These gates do not start
-a service or replace PTL, rollback review, signing or release approval.
+PBS daemons. Live cgroup enforcement needs the [VM tests](NATIVE-EL9-EL10.md#test-on-native-guests).
+PTL, rollback review, signing and release approval remain separate.

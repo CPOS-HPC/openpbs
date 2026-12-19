@@ -40,13 +40,28 @@ def producers(debug):
     return sorted(result)
 
 
+def library_paths(elf):
+    return re.findall(r'\((RPATH|RUNPATH)\).*?\[(.*?)\]', elf)
+
+
+def linker_path_tag():
+    """Probe the native GCC driver independently of the candidate RPMs."""
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = Path(tmp) / 'probe'
+        sp.run(['gcc', '-g', '-O2', '-x', 'c', '-', '-Wl,-rpath,/opt/pbs/lib', '-o', str(probe)],
+               input=b'int main(void) { return 0; }\n', check=True)
+        paths = library_paths(output('readelf', '-Wd', probe))
+    check(len(paths) == 1 and paths[0][1] == '/opt/pbs/lib', 'Unexpected linker probe paths: '+repr(paths))
+    return paths[0][0]
+
+
 def binary(path, debug):
     elf = output('readelf', '-Whld', path)
     kind = re.search(r'Type:\s+(\w+)', elf)[1]
     flags = [kind, 'RELRO' if 'GNU_RELRO' in elf else 'no-RELRO',
              'now' if 'BIND_NOW' in elf or re.search(r'Flags:.*\bNOW\b', elf) else 'lazy']
     libs = sorted(re.findall(r'\(NEEDED\).*?\[(.*?)\]', elf))
-    paths = re.findall(r'\((RPATH|RUNPATH)\).*?\[(.*?)\]', elf)
+    paths = library_paths(elf)
     return dict(flags=' '.join(flags), paths=['='.join(p) for p in paths],
                 libs=libs, producers=producers(debug))
 
@@ -123,6 +138,7 @@ def compare(expected, actual, downstream=False):
 
 def compare_native(expected, actual, dist):
     """EL9/10 use their own ABI, RPM headers and compiler. Check the vendor ELF policy."""
+    tag = linker_path_tag() if dist == 'el10' else 'RPATH'
     extra = '/opt/pbs/lib/libpbsjson.so.0.0.0'
     for role in roles:
         check(set(actual['roles'][role]) == set(expected['roles'][role]) | {extra},
@@ -130,12 +146,10 @@ def compare_native(expected, actual, dist):
     for name, data in actual['elf'].items():
         ref = '/opt/pbs/lib/libpbs.so.0.0.0' if name == extra else name
         check(data['flags'] == expected['elf'][ref]['flags'], 'ELF flags mismatch '+name)
-        paths = expected['elf'][ref]['paths']
-        # EL10 binutils emits new dtags. Preserve the exact library directories.
-        if dist == 'el10':
-            paths = [path.replace('RPATH=', 'RUNPATH=', 1) for path in paths]
-        check(data['paths'] == paths, 'Library path mismatch '+name)
-    print('Native compat ELF policy passed for', len(actual['elf']), 'paths')
+        paths = [p.replace('RPATH=', tag+'=', 1) for p in expected['elf'][ref]['paths']]
+        check(data['paths'] == paths, 'Library path mismatch %s expected %s got %s' %
+              (name, paths, data['paths']))
+    print('Native compat ELF policy passed for', len(actual['elf']), 'paths using', tag)
 
 
 if __name__ == '__main__':

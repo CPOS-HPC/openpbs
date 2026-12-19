@@ -3,7 +3,10 @@
 Use an isolated x86_64 builder for each major release. Keep one clean Git
 checkout per target. The driver checks the local RPM macros, Rocky release,
 glibc and architecture. Reusing a checkout across targets overwrites build
-outputs. The existing `make builddeps` container recipe targets Rocky 8.10.
+outputs. For the [CI container workflow](BUILD.md#pull-request-evidence),
+select the native image with `make -C packaging builddeps ROCKY_VERSION=9`
+or `ROCKY_VERSION=10`. The default remains Rocky 8.10. Use the same
+`ROCKY_VERSION` when running the role installation tests.
 
 | Tested release | glibc | GCC | Python | PostgreSQL | RPM |
 | --- | --- | --- | --- | --- | --- |
@@ -49,7 +52,10 @@ done
 The default profile uses the system build flags. The compat profile retains
 the pinned configure options, `-g -O2` and direct hwloc linkage. The driver
 checks ELF membership and binding policy against the Rocky 8.8 reference.
-EL9 records RPATH and EL10 records RUNPATH for the same directories. Each
+EL9 uses RPATH. EL10 builders have produced both RPATH and RUNPATH.
+The verifier links a small program with the native GCC driver to determine
+which tag to require for EL10. Every ELF must match the expected tag and
+the exact reference directories. Each
 release uses its own compiler, RPM format, Python and library ABI. Exact
 vendor header and dependency comparison remains specific to EL8.
 
