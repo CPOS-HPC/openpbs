@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 import rpm
-from versioning import profile, rpm_release, version, check_version, upstream
+from versioning import profile, rpm_release, version, check_version, upstream, native_dist
 
 work = Path(sys.argv[1])
 mode = sys.argv[2]
@@ -23,7 +23,7 @@ if info.get('profile', 'hardened') != profile:
 if info['version'] != version or info['upstream_commit'] != upstream:
     raise SystemExit('Manifest version or upstream mismatch')
 release = info['downstream_release']
-if release != rpm_release+'.el8':
+if release != rpm_release+native_dist():
     raise SystemExit('Unexpected downstream release')
 roles = {'server', 'execution', 'client', 'devel'}
 debug = {'debuginfo', 'debugsource', 'server-debuginfo', 'client-debuginfo', 'execution-debuginfo'}

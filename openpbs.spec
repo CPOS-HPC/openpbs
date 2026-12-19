@@ -112,7 +112,11 @@ BuildRequires: libedit-devel
 BuildRequires: libical-devel
 BuildRequires: ncurses-devel
 BuildRequires: perl
+%if 0%{?rhel} >= 9
+BuildRequires: libpq-devel
+%else
 BuildRequires: postgresql-devel >= 9.1
+%endif
 BuildRequires: postgresql-contrib >= 9.1
 BuildRequires: python3-devel >= 3.5
 BuildRequires: tcl-devel
@@ -142,10 +146,6 @@ BuildRequires: libXft
 BuildRequires: cjson-devel
 %endif
 %endif
-
-# Pure python extensions use the 32 bit library path
-%{!?py_site_pkg_32: %global py_site_pkg_32 %(%{__python} -c "from distutils.sysconfig import get_python_lib; print(get_python_lib(0))")}
-%{!?py_site_pkg_64: %global py_site_pkg_64 %(%{__python} -c "from distutils.sysconfig import get_python_lib; print(get_python_lib(1))")}
 
 %description
 OpenPBS is a fast, powerful workload manager and

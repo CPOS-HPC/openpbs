@@ -1,4 +1,4 @@
-"""EL8 native build driver. Run from the repository root via run.sh."""
+"""Rocky Linux native build driver. Run from the repository root via run.sh."""
 import datetime
 import fcntl
 import hashlib
@@ -15,7 +15,8 @@ import zipfile
 
 root = Path.cwd()
 base = root / 'packaging'
-from versioning import profile, check_version, version, release, rpm_release, template, release_pattern, upstream
+from versioning import profile, check_version, version, release, rpm_release, template, release_pattern, upstream, native_dist
+dist = native_dist()
 out = root / 'artifacts'
 if profile == 'compat':
     out = out / 'compat'
@@ -64,14 +65,18 @@ def check():
     check_version()
     require(not query('git', 'status', '--porcelain', '--untracked-files=normal'),
             'Build from a clean committed checkout')
-    require('Rocky Linux release 8.10' in Path('/etc/rocky-release').read_text()
-            and os.uname().machine == 'x86_64' and query('rpm', '--eval', '%dist') == '.el8',
-            'Expected Rocky 8.10 x86_64 and EL8 RPM macros')
+    rocky = Path('/etc/rocky-release').read_text()
+    major = dist[3:]
+    required = '8.10' if major == '8' else major + '.'
+    require(rocky.startswith('Rocky Linux release '+required) and os.uname().machine == 'x86_64'
+            and query('rpm', '--eval', '%rhel') == major, 'Rocky release and RPM target disagree')
     for cmd in 'git gcc g++ make rpmbuild rpmspec rpm2cpio cpio readelf patch'.split():
         require(shutil.which(cmd), 'Missing ' + cmd)
-    require(query('getconf', 'GNU_LIBC_VERSION') == 'glibc 2.28', 'Expected glibc 2.28')
-    require(query('rpm', '-q', '--qf', '%{VERSION}', 'postgresql-contrib') == '10.23',
-            'Expected PostgreSQL 10.23 contrib in the build environment')
+    glibc = {'8': '2.28', '9': '2.34', '10': '2.39'}[major]
+    require(query('getconf', 'GNU_LIBC_VERSION') == 'glibc '+glibc, 'Expected glibc '+glibc)
+    pg = query('rpm', '-q', '--qf', '%{VERSION}', 'postgresql-contrib')
+    if major == '8':
+        require(pg == '10.23', 'Expected PostgreSQL 10.23 contrib in the EL8 build environment')
     if profile == 'compat':
         require(shutil.which('eu-readelf'), 'Install elfutils to inspect DWARF')
     print(pin, query('gcc', '-dumpfullversion'), query('rpm', '--version'), 'jobs', jobs)
@@ -131,7 +136,7 @@ def build(action):
     source_commit = pin
     if rebuild:
         check()
-        srpm = out / ('SRPMS/openpbs-%s-%s.el8.src.rpm' % (version, rpm_release))
+        srpm = out / ('SRPMS/openpbs-%s-%s.src.rpm' % (version, rpm_release+dist))
         require(srpm.is_file(), 'Build the requested SRPM first')
         prior = json.loads((out / 'manifests/build-info.json').read_text())
         require(prior.get('profile', 'hardened') == profile, 'Wrong SRPM profile')
@@ -160,7 +165,7 @@ def build(action):
                 upstream_ref='master', upstream_commit=upstream, version=version,
                 downstream_commit=source_commit, driver_commit=pin,
                 downstream_dirty=bool(query('git', 'status', '--porcelain')),
-                downstream_release=rpm_release+'.el8', source_date_epoch=int(os.environ['SOURCE_DATE_EPOCH']),
+                downstream_release=rpm_release+dist, source_date_epoch=int(os.environ['SOURCE_DATE_EPOCH']),
                 build_timestamp_utc=datetime.datetime.utcnow().isoformat()+'Z',
                 os_release=Path('/etc/rocky-release').read_text().strip(),
                 architecture=os.uname().machine, gcc_version=query('gcc', '--version').splitlines()[0],
@@ -176,7 +181,7 @@ def build(action):
     args = ['rpmbuild', '--define', '_topdir '+str(work), '--define', '_smp_mflags -j'+jobs]
     if slim == '1':
         args += ['--define', 'debug_package %{nil}']
-    if action != 'srpm' and sp.call(['rpm', '-q', '--quiet', 'libtool-ltdl-devel']) != 0:
+    if dist == '.el8' and action != 'srpm' and sp.call(['rpm', '-q', '--quiet', 'libtool-ltdl-devel']) != 0:
         args[0] = base / 'scripts/rocky8-local.sh'
     run(*args, *(['--rebuild', srpm] if rebuild else ['-bs' if action == 'srpm' else '-ba', spec]))
     if profile == 'compat' and action != 'srpm':
@@ -215,7 +220,7 @@ def build(action):
 
 
 def bundle():
-    name = 'openpbs-%s-%s.el8.x86_64.zip' % (version, rpm_release)
+    name = 'openpbs-%s-%s.x86_64.zip' % (version, rpm_release+dist)
     files = sorted(out.glob('RPMS/x86_64/*.rpm')) + sorted(out.glob('SRPMS/*.src.rpm'))
     files.append(out / 'manifests/build-info.json')
     if profile == 'compat':

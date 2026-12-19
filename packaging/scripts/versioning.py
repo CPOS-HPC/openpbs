@@ -20,6 +20,13 @@ template = (base / 'rpm/openpbs.spec').read_text()
 release_pattern = r'(?m)^%define pbs_release [1-9][0-9]*\.hardened%\{\?dist\}$'
 
 
+def native_dist():
+    dist = subprocess.check_output(['rpm', '--eval', '%{?dist}'], universal_newlines=True).strip()
+    if dist not in ('.el8', '.el9', '.el10'):
+        raise SystemExit('Expected native EL8, EL9 or EL10 RPM macros')
+    return dist
+
+
 def check_version():
     if not (re.fullmatch(r'\d\d\.(0[1-9]|1[0-2])\.\d\d', version)
             and re.fullmatch('[1-9][0-9]*', release)
@@ -37,4 +44,4 @@ def check_version():
             if [line for line in lines if line.startswith(prefix)] != [prefix+expected]:
                 raise SystemExit(name+' mismatched '+macro)
     subprocess.check_call(['git', 'merge-base', '--is-ancestor', upstream, 'HEAD'], cwd=str(root))
-    print('OpenPBS '+version+'-'+rpm_release+'.el8', flush=True)
+    print('OpenPBS '+version+'-'+rpm_release+native_dist(), flush=True)
