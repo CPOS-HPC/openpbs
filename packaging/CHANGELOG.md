@@ -1,6 +1,13 @@
 # Release history
 
-## 26.12.05-1 (development)
+## 26.12.06-1
+
+* Automate GitHub Releases for version tags after both RPM profiles pass
+  the Rocky Linux 8.10, 9 and 10 build and installation checks.
+* Publish the verified ZIPs and role RPMs with SHA-256 checksums and
+  bilingual installation instructions.
+
+## 26.12.05-1
 
 * Add optional whole NVIDIA GPU grants to the disabled v2 site hook.
 * Verify the kernel device filter before admitting a job process.
