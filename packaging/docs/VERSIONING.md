@@ -48,12 +48,18 @@ profile, source and verification records. On a retry it uses the latest
 attempt for each target within the same workflow run. Branch pushes, pull
 requests and manual runs also check the bundles but cannot publish.
 
-Only a new tag push enables the write job. It checks the remote tag,
-creates a draft with six original ZIPs, 24 role RPMs, `INSTALL.md` and
-`SHA256SUMS`, then checks GitHub's asset digests and the tag again before
-publishing. Each ZIP includes its SRPM, debug packages and checksums.
-The [templates](../release/) generate the installation guide and release
-notes. Packages remain unsigned.
+For a new tag, a separate read-only job in the
+[`rpm-signing` environment](RPM-SIGNING.md) signs and verifies all 60 RPMs
+and rebuilds the bundles. Other events rehearse the same process using
+a disposable key. Their signed output is discarded.
+
+Only the publication job receives write permission. It checks the remote
+tag and consumes the signed artifact by ID. Its draft contains six ZIPs,
+24 role RPMs, `INSTALL.md`, `RPM-GPG-KEY-openpbs.asc`, `SHA256SUMS` and
+`SHA256SUMS.asc`. It checks all 34 GitHub asset digests and the tag again
+before publishing. Each ZIP includes its SRPM, debug packages, provenance
+and checksums. The [templates](../release/) generate installation and
+verification instructions and release notes.
 
 Re-run failed jobs for transient failures. If a draft already exists,
 inspect it first. The workflow refuses to overwrite drafts or published
