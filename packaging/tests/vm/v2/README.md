@@ -1,5 +1,9 @@
 # Unified hierarchy lab
 
+For [native EL9 and EL10 packages](../../../docs/NATIVE-EL9-EL10.md),
+install the corresponding RPMs directly on the guest. The EL8 payload
+steps below describe the earlier cross-release kernel tests.
+
 Use the [private QEMU lab](../README.md) and rebuild its ISO before
 starting guests. No accelerator, host filesystem or external network is
 needed. Set `LAB_MEMORY_MIB=6144` for these probes. Use separate directories and read-only backing disks per release.

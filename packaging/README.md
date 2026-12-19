@@ -11,6 +11,10 @@ is packaging/26.12 and integration results also go to develop.
 | Hardened (default) | `openpbs-server-26.12.05-1.hardened.el8.x86_64.rpm` | `make -C packaging all` |
 | Vendor-compatible | `openpbs-server-26.12.05-1.compat.el8.x86_64.rpm` | `make -C packaging all PROFILE=compat` |
 
+The table shows the EL8 filenames. The same commands on a prepared
+[native Rocky 9 or 10 builder](docs/NATIVE-EL9-EL10.md) produce
+`.el9` or `.el10` packages using that release's system libraries.
+
 Run `rpm -q openpbs-server` to identify the installed build. The RPM
 Release field carries the label for every role. Both profiles use the same
 package names. Publish them in separate repositories to avoid switching
