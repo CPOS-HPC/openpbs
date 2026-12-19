@@ -1,0 +1,42 @@
+ARG ROCKY_VERSION=8.10
+FROM docker.io/rockylinux/rockylinux:${ROCKY_VERSION} AS base
+ARG ROCKY_VERSION
+RUN set -eu; \
+    . /etc/os-release; \
+    test "$ID" = rocky; \
+    test "${VERSION_ID%%.*}" = "${ROCKY_VERSION%%.*}"; \
+    dnf -y install dnf-plugins-core epel-release; \
+    if [ "$ROCKY_VERSION" = 8.10 ]; then \
+        test "$VERSION_ID" = 8.10; \
+        dnf -y module enable postgresql:10; \
+    else \
+        dnf config-manager --set-enabled crb; \
+    fi
+
+FROM base AS test
+RUN set -eu; \
+    dnf -y install libpciaccess numactl-libs cjson chkconfig postgresql-server postgresql-contrib postfix hostname hwloc-libs \
+        libical libedit python3 tcl tk libXft libSM libICE libstdc++ ncurses-libs \
+        shadow-utils util-linux binutils findutils systemd procps-ng tar gzip; \
+    if [ "$ROCKY_VERSION" = 8.10 ]; then \
+        rpm -q --qf '%{VERSION}\n' postgresql-server | grep -Fx 10.23; \
+    fi; \
+    dnf clean all
+COPY tests/installed.sh tests/hook.sh tests/database.sh /
+COPY tests/vm/datastore.sql /vm/datastore.sql
+
+FROM base AS builder
+COPY rpm/openpbs.spec /tmp/openpbs.spec
+RUN set -eu; \
+    if [ "$ROCKY_VERSION" = 8.10 ]; then dnf config-manager --set-enabled powertools; fi; \
+    dnf -y install git make rpm-build redhat-rpm-config \
+        python3 python3-rpm python3-setuptools patch cpio binutils elfutils findutils tar gzip which diffutils \
+        file flex bison hostname shadow-utils libpciaccess-devel numactl-devel systemd-devel gettext; \
+    dnf -y builddep /tmp/openpbs.spec; \
+    if [ "$ROCKY_VERSION" = 8.10 ]; then \
+        rpm -q --qf '%{VERSION}\n' postgresql-contrib | grep -Fx 10.23; \
+    fi; \
+    dnf clean all; \
+    useradd -m builder
+USER builder
+WORKDIR /home/builder

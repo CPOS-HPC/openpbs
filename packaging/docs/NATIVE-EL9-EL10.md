@@ -3,7 +3,10 @@
 Use an isolated x86_64 builder for each major release. Keep one clean Git
 checkout per target. The driver checks the local RPM macros, Rocky release,
 glibc and architecture. Reusing a checkout across targets overwrites build
-outputs. The existing `make builddeps` container recipe targets Rocky 8.10.
+outputs. For the [CI container workflow](BUILD.md#pull-request-evidence),
+select the native image with `make -C packaging builddeps ROCKY_VERSION=9`
+or `ROCKY_VERSION=10`. The default remains Rocky 8.10. Use the same
+`ROCKY_VERSION` when running the role installation tests.
 
 | Tested release | glibc | GCC | Python | PostgreSQL | RPM |
 | --- | --- | --- | --- | --- | --- |

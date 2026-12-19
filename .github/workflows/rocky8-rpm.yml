@@ -1,4 +1,4 @@
-name: Rocky 8 RPM gates
+name: Rocky Linux RPM gates
 
 on:
   pull_request:
@@ -12,13 +12,17 @@ permissions:
 
 jobs:
   rpm:
+    # Preserve the existing EL8 status check names for branch protections.
+    name: ${{ matrix.rocky == '8.10' && format('rpm ({0})', matrix.profile) || format('rpm (Rocky {0}, {1})', matrix.rocky, matrix.profile) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
+        rocky: ['8.10', '9', '10']
         profile: [hardened, compat]
     env:
+      ROCKY_VERSION: ${{ matrix.rocky }}
       PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -26,12 +30,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Build, rebuild and install in isolated Rocky containers
-        run: bash packaging/tests/ci-rocky8.sh
+        run: bash packaging/tests/ci-rocky.sh
       - name: Retain candidate and test evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: rocky8-${{ matrix.profile }}-${{ github.sha }}-${{ github.run_attempt }}
+          name: rocky${{ matrix.rocky == '8.10' && '8' || matrix.rocky }}-${{ matrix.profile }}-${{ github.sha }}-${{ github.run_attempt }}
           if-no-files-found: error
           retention-days: 30
           path: |
