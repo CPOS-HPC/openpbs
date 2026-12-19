@@ -1,4 +1,4 @@
-"""Compare RPM build evidence without installing or running the payloads (EL8)."""
+"""Compare RPM build evidence without installing or running the payloads."""
 import hashlib
 import json
 from pathlib import Path
@@ -33,7 +33,7 @@ def producers(debug):
                   universal_newlines=True, errors='replace') as proc:
         for line in proc.stdout:
             if line.lstrip().startswith('producer '):
-                match = re.search(r'"(GNU C[^"]+?) \(Red Hat 8\.5\.0-\d+\) (.+)"', line)
+                match = re.search(r'"(GNU C[^"]+?) \(Red Hat \d+\.\d+\.\d+-[\d.]+\) (.+)"', line)
                 check(match, 'Unknown DWARF producer '+line)
                 result.add(match[1]+' '+match[2])
         check(proc.wait() == 0 and result, 'No compiler evidence for '+str(debug))
@@ -121,6 +121,23 @@ def compare(expected, actual, downstream=False):
     print('Vendor profile passed for', len(expected['elf']), 'common ELF paths and nine RPM headers')
 
 
+def compare_native(expected, actual, dist):
+    """EL9/10 use their own ABI, RPM headers and compiler. Check the vendor ELF policy."""
+    extra = '/opt/pbs/lib/libpbsjson.so.0.0.0'
+    for role in roles:
+        check(set(actual['roles'][role]) == set(expected['roles'][role]) | {extra},
+              'Unexpected native ELF files in '+role)
+    for name, data in actual['elf'].items():
+        ref = '/opt/pbs/lib/libpbs.so.0.0.0' if name == extra else name
+        check(data['flags'] == expected['elf'][ref]['flags'], 'ELF flags mismatch '+name)
+        paths = expected['elf'][ref]['paths']
+        # EL10 binutils emits new dtags. Preserve the exact library directories.
+        if dist == 'el10':
+            paths = [path.replace('RPATH=', 'RUNPATH=', 1) for path in paths]
+        check(data['paths'] == paths, 'Library path mismatch '+name)
+    print('Native compat ELF policy passed for', len(actual['elf']), 'paths')
+
+
 if __name__ == '__main__':
     directory, evr, report = sys.argv[1:]
     expected = json.loads(reference.read_text())
@@ -130,4 +147,7 @@ if __name__ == '__main__':
                   'Unexpected reference RPM '+name)
     observed = inspect(Path(directory), evr)
     Path(report).write_text(json.dumps(observed, sort_keys=True, indent=2)+'\n')
-    compare(expected, observed, evr != '23.06.06-0')
+    if evr.endswith(('.el9', '.el10')):
+        compare_native(expected, observed, evr.rsplit('.', 1)[1])
+    else:
+        compare(expected, observed, evr != '23.06.06-0')

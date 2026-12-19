@@ -25,6 +25,20 @@ class VendorGate(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, field):
                     vendor.compare(self.ref, observed)
 
+    def test_native_elf_policy(self):
+        extra = '/opt/pbs/lib/libpbsjson.so.0.0.0'
+        self.candidate['elf'][extra] = deepcopy(self.ref['elf']['/opt/pbs/lib/libpbs.so.0.0.0'])
+        for role in vendor.roles:
+            self.candidate['roles'][role].append(extra)
+        vendor.compare_native(self.ref, self.candidate, 'el9')
+        for item in self.candidate['elf'].values():
+            item['paths'] = [p.replace('RPATH=', 'RUNPATH=') for p in item['paths']]
+        vendor.compare_native(self.ref, self.candidate, 'el10')
+        binary = self.candidate['elf']['/opt/pbs/bin/pbs_attach']
+        binary['paths'] = ['RUNPATH=/tmp']
+        with self.assertRaisesRegex(SystemExit, 'Library path mismatch'):
+            vendor.compare_native(self.ref, self.candidate, 'el10')
+
     def test_wrong_home_or_db_user(self):
         self.candidate['scriptlets']['server'] = 'changed'
         with self.assertRaisesRegex(SystemExit, 'scriptlets'):

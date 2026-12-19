@@ -19,7 +19,8 @@ class V2(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.hook['leaf'].__globals__.update(BASE=self.root, STATE=self.root / 'grants')
+        self.hook['leaf'].__globals__.update(
+            BASE=self.root, STATE=self.root / 'grants', SYS=self.root / 'sys')
 
     def test_opt_in(self):
         for name in ('pbs_cgroups', 'pbs_cgroups_v2'):
@@ -44,6 +45,10 @@ class V2(unittest.TestCase):
                 self.hook['allocation'](job, 'host')
 
     def test_disjoint_cpus(self):
+        for index, cpus in enumerate(('0-2', '4,8')):
+            node = self.root / 'sys/node' / ('node%d' % index)
+            node.mkdir(parents=True)
+            (node / 'cpulist').write_text(cpus)
         (self.root / 'cpuset.cpus.effective').write_text('0-2,4,8')
         (self.root / 'cpuset.mems.effective').write_text('0-1')
         other = self.hook['leaf']('1.server')
