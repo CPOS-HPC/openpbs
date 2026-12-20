@@ -88,7 +88,9 @@ def select_attempt(directory, artifact, el, profile):
 
 
 def check_server(serial, boot, case, el):
+    hook_name = "pbs_cgroups" if case == "v1" else "pbs_cgroups_v2"
     checks = COMMON + (V1 if case == "v1" else V2)
+    checks += [f"PASS {hook_name} control synchronized {state}" for state in ("enabled", "disabled")]
     for marker in checks:
         require(any(line.startswith(marker) for line in serial.splitlines()), "Missing " + marker)
     hierarchy = "tmpfs" if case == "v1" else "cgroup2fs"
@@ -108,7 +110,7 @@ def check_server(serial, boot, case, el):
         and serial.splitlines().count("OK") >= 3,
         "Incomplete hook tests",
     )
-    hook = "pbs_cgroups.PY" if case == "v1" else "pbs_cgroups_v2.PY"
+    hook = hook_name + ".PY"
     checksum = digest((root / "src/hooks/cgroups" / hook).read_bytes())
     require(checksum + "  /var/spool/pbs/mom_priv/hooks/" + hook in serial, "Wrong MoM hook")
     events = re.findall(r"exit (\d+) (?:oom_kill|memory event) (\w+)", serial)

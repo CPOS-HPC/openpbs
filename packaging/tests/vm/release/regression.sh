@@ -12,6 +12,17 @@ clean() {
     jobs=$(qselect)
     [[ -z $jobs ]]
 }
+wait_hook() {
+    # Disabled hooks already have the same Python and JSON. The .HK control
+    # file carries enablement and frequency, and is copied asynchronously.
+    local control=/var/spool/pbs/server_priv/hooks/$hook.HK
+    for i in {1..60}; do
+        if cmp -s "$control" "$mom.HK"; then break; fi
+        sleep 1
+    done
+    cmp "$control" "$mom.HK"
+    echo PASS "$hook" control synchronized "$1"
+}
 configure() {
     clean
     python3 -B "$tests/config.py" "$1" "$hooks"
@@ -32,6 +43,7 @@ if [[ $1 == v2 ]]; then hook=pbs_cgroups_v2; fi
 mom=/var/spool/pbs/mom_priv/hooks/$hook
 if [[ $1 == v1 ]]; then
     bash "$vm/cgroups.sh" configure
+    wait_hook enabled
     cmp "$hooks/$hook.PY" "$mom.PY"
     sha256sum "$mom.PY"
     python3 -Bu "$vm/memory.py"
@@ -44,8 +56,8 @@ if [[ $1 == v1 ]]; then
 else
     base=/sys/fs/cgroup/system.slice/pbsjobsv2.service
     cp "$hooks/$hook.PY" new.PY
-    qmgr -c "set hook $hook freq=15"
-    qmgr -c "set hook $hook enabled=true"
+    qmgr -c "set hook $hook freq=15,enabled=true"
+    wait_hook enabled
     for i in {1..60}; do
         if cmp -s "$mom.PY" new.PY && cmp -s "$mom.CF" "$hooks/$hook.CF"; then break; fi
         sleep 1
@@ -94,7 +106,7 @@ qmgr -c "set hook $hook enabled=false"
 for h in pbs_cgroups_v2 pbs_cgroups; do
     qmgr -c "list hook $h" | grep 'enabled = false'
 done
-sleep 6
+wait_hook disabled
 if [[ $1 == v2 ]]; then
     test -z "$(find "$base" -name 'job-*')"
     if [[ -d /run/pbsjobsv2-grants ]]; then

@@ -71,6 +71,8 @@ class EvidenceTests(unittest.TestCase):
                 [
                     *COMMON,
                     *markers,
+                    f"PASS {hook[:-3]} control synchronized enabled",
+                    f"PASS {hook[:-3]} control synchronized disabled",
                     fs,
                     "libpython3.6m.so libpq.so.5",
                     *[f"Ran {n} tests\nOK" for n in (30, 8, 3)],
