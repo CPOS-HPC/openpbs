@@ -1,4 +1,4 @@
-# OpenPBS 26.12.06
+# OpenPBS 26.12.07
 
 This independent RPM build uses the full
 [OpenPBS master snapshot](https://github.com/openpbs/openpbs/commit/cd7ab5edaf03dcac2f1cb9e2f42d75eb117d468a)
@@ -8,8 +8,8 @@ is packaging/26.12 and integration results also go to develop.
 
 | Build | Server RPM | Build command |
 |---|---|---|
-| Hardened (default) | `openpbs-server-26.12.06-1.hardened.el8.x86_64.rpm` | `make -C packaging all` |
-| Vendor-compatible | `openpbs-server-26.12.06-1.compat.el8.x86_64.rpm` | `make -C packaging all PROFILE=compat` |
+| Hardened (default) | `openpbs-server-26.12.07-1.hardened.el8.x86_64.rpm` | `make -C packaging all` |
+| Vendor-compatible | `openpbs-server-26.12.07-1.compat.el8.x86_64.rpm` | `make -C packaging all PROFILE=compat` |
 
 The table shows the EL8 filenames. The same commands on a prepared
 [native Rocky 9 or 10 builder](docs/NATIVE-EL9-EL10.md) produce

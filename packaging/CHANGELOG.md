@@ -1,5 +1,12 @@
 # Release history
 
+## 26.12.07-1
+
+* Sign and verify binary and source RPMs after all six Rocky Linux builds
+  pass. Include the same signed role RPMs in the ZIPs and standalone downloads.
+* Publish the GPG public key, signed SHA-256 checksums and bilingual
+  verification instructions with each release.
+
 ## 26.12.06-1
 
 * Automate GitHub Releases for version tags after both RPM profiles pass

@@ -44,7 +44,7 @@
 %endif
 
 %if !%{defined pbs_version}
-%define pbs_version 26.12.06
+%define pbs_version 26.12.07
 %endif
 
 %if !%{defined pbs_release}
