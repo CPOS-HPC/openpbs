@@ -1,5 +1,12 @@
 # Release history
 
+## 26.12.08-1
+
+* Require 24 isolated Rocky Linux VM installations after signing the six
+  RPM bundles. Test both cgroup hierarchies and standalone role packages.
+* Publish the VM regression report with each release and include its
+  SHA-256 digest in the release notes.
+
 ## 26.12.07-1
 
 * Sign and verify binary and source RPMs after all six Rocky Linux builds
