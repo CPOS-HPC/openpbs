@@ -25,7 +25,9 @@ cd /root
 provision() {
     rpm --import /lab/deps/{rocky,epel}
     mapfile -t packages < /lab/deps/runtime
-    dnf -y --disablerepo='*' --repofrompath=offline,file:///lab/deps/repo --enablerepo=offline \
+    # Pinned cloud images can have older, mutually dependent Python subpackages.
+    # Accept installed versions that satisfy the full transaction without erasing any packages.
+    dnf -y --setopt=best=False --disablerepo='*' --repofrompath=offline,file:///lab/deps/repo --enablerepo=offline \
         --setopt=offline.gpgcheck=1 --setopt=offline.module_hotfixes=1 --setopt=install_weak_deps=False \
         install "${packages[@]}"
     useradd -m labjob

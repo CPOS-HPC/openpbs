@@ -182,8 +182,15 @@ jobs:
       - name: Install QEMU and enable unprivileged KVM where available
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage acl
-          if [[ -c /dev/kvm ]]; then sudo setfacl -m "u:$USER:rw" /dev/kvm; fi
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage
+          # Reapply permissions if the hosted runner recreates the KVM device between boots.
+          if [[ -c /dev/kvm ]]; then
+            printf 'KERNEL=="kvm", OWNER="%s", MODE="0600"\n' "$USER" | sudo tee /etc/udev/rules.d/99-openpbs-kvm.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sudo udevadm settle
+            test -w /dev/kvm
+          fi
       - name: Validate signatures, fresh role installs and both cgroup hierarchies
         run: bash packaging/tests/vm/release/run.sh
       - name: Retain VM consoles and kernel logs

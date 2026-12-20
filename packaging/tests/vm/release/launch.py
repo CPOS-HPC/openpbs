@@ -9,7 +9,11 @@ from pathlib import Path
 
 
 def boot(name, parent):
-    print("Starting", name, "from", parent, flush=True)
+    accelerator, cpu = "kvm", "host"
+    if not os.access("/dev/kvm", os.R_OK | os.W_OK):
+        accelerator = "tcg,thread=multi"
+        cpu = "max,-adx" if os.environ["EL"] == "10" else "Nehalem"
+    print("Starting", name, "from", parent, accelerator, cpu, flush=True)
     disk = name + ".qcow2"
     sp.run(
         [
@@ -116,11 +120,6 @@ def boot(name, parent):
 
 if __name__ == "__main__":
     evidence = Path(sys.argv[1])
-    accelerator, cpu = "kvm", "host"
-    if not os.access("/dev/kvm", os.R_OK | os.W_OK):
-        accelerator = "tcg,thread=multi"
-        cpu = "max,-adx" if os.environ["EL"] == "10" else "Nehalem"
-    print("QEMU", accelerator, cpu, flush=True)
     with ThreadPoolExecutor(max_workers=2) as pool:
         for parents in (
             {"base-v1": "cloud", "base-v2": "cloud"},

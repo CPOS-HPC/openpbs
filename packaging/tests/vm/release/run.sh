@@ -37,6 +37,7 @@ packages=(libpciaccess numactl-libs cjson chkconfig postgresql-server postgresql
     findutils procps-ng tar gzip cpio diffutils time iproute gnupg2 grubby which
     python3-setuptools openssl-libs libX11 libXt perl-interpreter)
 if [[ $el != 8 ]]; then packages+=(python3-psutil); fi
+if [[ $el == 10 ]]; then packages+=(python-unversioned-command); fi
 printf '%s\n' "${packages[@]}" > /out/runtime
 mkdir /out/repo
 dnf -y --setopt=install_weak_deps=False download --resolve --alldeps \
