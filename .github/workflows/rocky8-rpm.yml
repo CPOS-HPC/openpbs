@@ -79,8 +79,7 @@ jobs:
         id: testkey
         if: github.event_name != 'push' || github.ref_type != 'tag'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y rpm gnupg
+          bash packaging/tests/ci-ubuntu-tools.sh rpm gnupg
           python3 -B packaging/tests/test_signing.py dist --output rehearsal
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         id: rehearsal
@@ -128,8 +127,7 @@ jobs:
       - name: Install signing tools and check the tagged version
         run: |
           python3 -B packaging/scripts/release.py check-tag "$GITHUB_REF_NAME"
-          sudo apt-get update
-          sudo apt-get install -y rpm gnupg
+          bash packaging/tests/ci-ubuntu-tools.sh rpm gnupg
       - name: Sign RPMs, rebuild bundles and sign the final checksum list
         env:
           RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
@@ -181,8 +179,7 @@ jobs:
           path: signed
       - name: Install QEMU and enable unprivileged KVM where available
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage
+          bash packaging/tests/ci-ubuntu-tools.sh --no-install-recommends qemu-system-x86 qemu-utils genisoimage
           # Reapply permissions if the hosted runner recreates the KVM device between boots.
           if [[ -c /dev/kvm ]]; then
             printf 'KERNEL=="kvm", OWNER="%s", MODE="0600"\n' "$USER" | sudo tee /etc/udev/rules.d/99-openpbs-kvm.rules

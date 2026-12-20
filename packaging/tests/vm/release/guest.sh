@@ -22,6 +22,19 @@ export PYTHONPATH=/lab/test/fw:$vm/v2
 export LAB_RPM_DIR=/root/new/RPMS/x86_64
 cd /root
 
+diagnostics() {
+    local status=$?
+    if [[ $status != 0 && -d /var/spool/pbs/mom_logs ]]; then
+        set +e
+        pbsnodes -av
+        qstat -ans
+        grep -hE 'pbs_cgroups|[Rr]eject|[Ff]ailed|[Ee]rror' /var/spool/pbs/mom_logs/* | tail -50
+        grep -hE 'avc:.*denied' /var/log/audit/audit.log | tail -8
+    fi
+    exit "$status"
+}
+trap diagnostics EXIT
+
 provision() {
     rpm --import /lab/deps/{rocky,epel}
     mapfile -t packages < /lab/deps/runtime
