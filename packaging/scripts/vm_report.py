@@ -45,6 +45,7 @@ V2 = [
     "PASS suspend/resume",
     "PASS periodic orphan",
     "PASS busy resize",
+    "PASS ngpus definition synchronized",
     "PASS GPU request held",
     "PASS count 0",
     "PASS count 2",

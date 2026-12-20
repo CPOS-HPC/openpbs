@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-trap 'echo "FAIL guest $1 at $LINENO"' ERR
+guest=$1
+trap 'echo "FAIL guest $guest at $LINENO"' ERR
 [[ $EUID == 0 && $(systemd-detect-virt --vm) =~ ^(qemu|kvm)$ ]]
 [[ $(hostname -s) == pbs-lab && $(ls /sys/class/net) == lo && -f /run/openpbs-disposable-vm ]]
 [[ $(getenforce) == Enforcing && $(wc -l < /proc/swaps) == 1 && ! -e /dev/nvidia0 ]]
@@ -24,6 +25,7 @@ cd /root
 
 diagnostics() {
     local status=$?
+    trap - ERR
     if [[ $status != 0 && -d /var/spool/pbs/mom_logs ]]; then
         set +e
         pbsnodes -av

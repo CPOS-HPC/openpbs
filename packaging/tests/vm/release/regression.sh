@@ -60,6 +60,17 @@ else
     sed -i '/^resources:/s/"[[:space:]]*$/,ngpus"/' /var/spool/pbs/sched_priv/sched_config
     qmgr -c 'set node pbs-lab resources_available.ngpus=2'
     kill -HUP "$(pgrep -xo pbs_sched)"
+    # mgr_resource_create defers resourcedef distribution. A free node may
+    # still reject exec_vnode before its hook interpreter can resolve ngpus.
+    server_def=/var/spool/pbs/server_priv/resourcedef
+    mom_def=/var/spool/pbs/mom_priv/hooks/resourcedef
+    for i in {1..60}; do
+        if grep -qw ngpus "$server_def" && cmp -s "$server_def" "$mom_def"; then break; fi
+        sleep 1
+    done
+    cmp "$server_def" "$mom_def"
+    grep -w ngpus "$mom_def"
+    echo PASS ngpus definition synchronized
     python3 -Bu "$vm/v2/devices.py"
     cmp "$mom.PY" new.PY
     cmp "$mom.CF" "$hooks/$hook.CF"

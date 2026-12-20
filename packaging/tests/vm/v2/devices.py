@@ -88,6 +88,10 @@ def run():
     install(ORIGINAL)
     job = launch(1)
     lab.require('s' in lab.wait(job, 'H')['Hold_Types'], 'Missing hold with GPU mode disabled')
+    diagnosis = ';' + job + ';pbs_cgroups_v2 event 64: GPU or MIC mode is disabled'
+    logs = Path('/var/spool/pbs/mom_logs')
+    lab.require(any(diagnosis in log.read_text(errors='replace') for log in logs.glob('[0-9]*')),
+                'GPU job held for an unexpected reason')
     finish(job)
     print('PASS GPU request held without opt-in', flush=True)
     install(FIXTURE)
