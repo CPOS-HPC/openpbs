@@ -158,7 +158,8 @@ evrs = [('0', '23.06.06', '0'), ('0', '26.12.01', '1.local.el8'),
         ('0', '26.12.03', '1.hardened.el8'), ('0', '26.12.04', '1.compat.el8'),
         ('0', '26.12.04', '1.hardened.el8'), ('0', '26.12.05', '1.compat.el8'),
         ('0', '26.12.05', '1.hardened.el8'), ('0', '26.12.06', '1.compat.el8'),
-        ('0', '26.12.06', '1.hardened.el8')]
+        ('0', '26.12.06', '1.hardened.el8'), ('0', '26.12.07', '1.compat.el8'),
+        ('0', '26.12.07', '1.hardened.el8')]
 for a, b in zip(evrs, evrs[1:]):
     require(rpm.labelCompare(a, b) < 0, 'EVR failure')
     print('EVR OK', a, '<', b)

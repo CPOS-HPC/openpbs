@@ -1,7 +1,7 @@
 # Rocky Linux 8.8 RPM build comparison
 
-The default is 26.12.06-1.hardened.el8. The optional
-26.12.06-1.compat.el8 targets the observable compiler and linker settings
+The default is 26.12.07-1.hardened.el8. The optional
+26.12.07-1.compat.el8 targets the observable compiler and linker settings
 of the supplied OpenPBS 23.06.06-0 x86_64 binaries. The tables below
 record the original release 2 and release 3 comparison.
 
