@@ -37,14 +37,14 @@ try:
     inode = leaf(job).stat().st_ino
     assert lab.output(lab.BIN + "qselect") == job
     old = int(lab.output("pgrep", "-x", "pbs_mom"))
-    assert os.readlink("/proc/%s/exe" % old) == "/opt/pbs/sbin/pbs_mom"
+    assert os.readlink(f"/proc/{old}/exe") == "/opt/pbs/sbin/pbs_mom"
     print("MoM before", old, job, before, inode)
     os.kill(old, signal.SIGINT)
     for _ in range(60):
-        if not Path("/proc/%d" % old).exists():
+        if not Path(f"/proc/{old}").exists():
             break
         time.sleep(1)
-    assert not Path("/proc/%d" % old).exists()
+    assert not Path(f"/proc/{old}").exists()
     assert leaf(job).stat().st_ino == inode
     sp.check_call(["systemd-run", "--property=RemainAfterExit=yes", "/opt/pbs/sbin/pbs_mom", "-p"])
     time.sleep(20)

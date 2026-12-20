@@ -1,10 +1,13 @@
 ARG ROCKY_VERSION=8.10
 FROM docker.io/rockylinux/rockylinux:${ROCKY_VERSION} AS base
 ARG ROCKY_VERSION
+ARG GITHUB_ACTIONS=false
+# Move on to another mirror when CI downloads stall for the DNF timeout.
 RUN set -eu; \
     . /etc/os-release; \
     test "$ID" = rocky; \
     test "${VERSION_ID%%.*}" = "${ROCKY_VERSION%%.*}"; \
+    if [ "$GITHUB_ACTIONS" = true ]; then sed -i '/^\[main\]$/a minrate=100000' /etc/dnf/dnf.conf; fi; \
     dnf -y install dnf-plugins-core epel-release; \
     if [ "$ROCKY_VERSION" = 8.10 ]; then \
         test "$VERSION_ID" = 8.10; \

@@ -21,9 +21,8 @@ cp packaging/tests/vm/history{.sql,-count.sh} "$work/media/"
 cp signed/assets/{INSTALL.md,RPM-GPG-KEY-openpbs.asc,SHA256SUMS,SHA256SUMS.asc,"openpbs-$tag.$PROFILE.el$EL.x86_64.zip"} "$work/media/"
 printf '%s\n' "$EL" "$PROFILE" "$tag" "$FINGERPRINT" > "$work/media/target"
 # Docker only resolves the signed distribution dependencies. Guests have no NIC.
-docker build --target base --build-arg ROCKY_VERSION="$rocky" -t lab-deps \
-    -f packaging/containers/Containerfile.rocky packaging
-docker run --rm -i -v "$work/media/deps:/out" lab-deps bash -seu <<'DEPS'
+ENGINE=docker ROCKY_VERSION="$rocky" bash packaging/scripts/builddeps.sh base
+docker run --rm -i -v "$work/media/deps:/out" "localhost/openpbs-base:$rocky" bash -seu <<'DEPS'
 dnf -y install createrepo_c
 el=$(rpm -E %rhel)
 cp "/etc/pki/rpm-gpg/RPM-GPG-KEY-EPEL-$el" /out/epel
@@ -46,7 +45,7 @@ createrepo_c /out/repo
 DEPS
 cd "$work"
 url="https://download.rockylinux.org/pub/rocky/$EL/images/x86_64/Rocky-$EL-GenericCloud-Base-$image.x86_64.qcow2"
-curl -fLsS --retry 4 -o cloud.qcow2 "$url"
+curl -fLsS --retry 4 --speed-limit 100000 --speed-time 45 --max-time 600 -o cloud.qcow2 "$url"
 echo "$sha  cloud.qcow2" | sha256sum -c -
 echo "$sha  $url" > "$root/evidence/image.sha256"
 chmod 400 cloud.qcow2

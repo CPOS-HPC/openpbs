@@ -99,7 +99,8 @@ server() {
         [[ -d /sys/fs/cgroup/memory && -d /sys/fs/cgroup/devices ]]
     fi
     bash "$vm/scenario.sh" install new
-    rpm -q openpbs-{server,devel}-$tag.$profile.el$el
+    rpm -q openpbs-{server,devel}-"$tag.$profile.el$el"
+    test "$(rpm -qa 'openpbs-*' | wc -l)" = 2
     for hook in pbs_cgroups pbs_cgroups_v2; do
         qmgr -c "list hook $hook" | grep "enabled = false"
         for ext in PY CF; do

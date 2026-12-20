@@ -55,7 +55,7 @@ for i in (2, 3):
         "--",
         "python3",
         "-c",
-        'import os;os.close(os.open("/dev/ttyS%d",os.O_RDWR|os.O_NOCTTY|os.O_NONBLOCK))' % i,
+        f'import os;os.close(os.open("/dev/ttyS{i}",os.O_RDWR|os.O_NOCTTY|os.O_NONBLOCK))',
     )
 try:
     a, b = j.submit("exec sleep 480"), j.submit("exec sleep 480")

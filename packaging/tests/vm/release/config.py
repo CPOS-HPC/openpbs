@@ -1,19 +1,19 @@
 """Build test configurations from the matching shipped hook defaults."""
 
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 mode, hooks = sys.argv[1:]
 if mode == "old":
     config = json.loads(Path("lab-cgroups.json").read_text())
     groups = config["cgroup"]
-    groups["cpu"] = dict(
-        enabled=True,
-        enforce_per_period_quota=True,
-        cfs_period_us=100000,
-        cfs_quota_fudge_factor=1.0,
-    )
+    groups["cpu"] = {
+        "enabled": True,
+        "enforce_per_period_quota": True,
+        "cfs_period_us": 100000,
+        "cfs_quota_fudge_factor": 1.0,
+    }
     groups["cpuacct"]["enabled"] = True
     groups["cpuset"].update(enabled=True, mem_fences=True)
     groups["devices"]["allow"].append("c 4:66 r")

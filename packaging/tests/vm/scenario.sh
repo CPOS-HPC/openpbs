@@ -6,7 +6,7 @@ source /lab/history-count.sh
 export PATH=/opt/pbs/bin:/opt/pbs/sbin:/usr/sbin:/usr/bin
 cd /root
 trap 'echo "FAIL $* line $LINENO"; journalctl -u pbs -n 12 --no-pager; exit 1' ERR
-new=("${LAB_RPM_DIR:-/lab/new}"/openpbs-{server,devel}-*.rpm)
+new=("${LAB_RPM_DIR:-/lab/new}"/openpbs-{server,devel}-[0-9]*.rpm)
 old=(/lab/old/openpbs-{server,devel}-23*.rpm)
 start() {
     date -u

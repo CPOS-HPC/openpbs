@@ -2,14 +2,23 @@
 
 import argparse
 import os
-from pathlib import Path
 import re
+from pathlib import Path
 
-from release import TAG, TARGETS, PROFILES, ROLES, bundle_name, digest, read_bundle, require
+from release import (
+    PROFILES,
+    ROLES,
+    TAG,
+    TARGETS,
+    bundle_name,
+    digest,
+    read_bundle,
+    require,
+)
 from versioning import root, version
 
 CASES = ("v1", "v2", "client", "execution")
-v1 = [
+V1 = [
     "PASS cgroups configure",
     "PASS memory reserve 512 MiB",
     "PASS memory limits and cleanup",
@@ -25,7 +34,7 @@ v1 = [
     "PASS v1 serial read-only",
     "PASS extended old",
 ]
-v2 = [
+V2 = [
     "PASS unified CPU",
     "PASS concurrent jobs",
     "PASS rerun, attempt count",
@@ -49,13 +58,11 @@ v2 = [
     "PASS NUMA vnode",
     "PASS extended numa",
 ]
-common = [
+COMMON = [
     "PASS live single-host MoM restart",
     "PASS hooks disabled and groups clean",
     "PASS post-disable ordinary job",
     "PASS PBS stopped",
-]
-common += [
     "PASS native root and no chroot",
     "PASS native PBS daemons",
     "PASS install new",
@@ -63,8 +70,9 @@ common += [
     "PASS jobs",
     "PASS baseline",
     "PASS isolated pbs_python",
+    "PASS hook unit suites",
+    "PASS node ready before first job",
 ]
-common.extend(["PASS hook unit suites", "PASS node ready before first job"])
 
 
 def select_attempt(directory, artifact, el, profile):
@@ -79,7 +87,7 @@ def select_attempt(directory, artifact, el, profile):
 
 
 def check_server(serial, boot, case, el):
-    checks = common + (v1 if case == "v1" else v2)
+    checks = COMMON + (V1 if case == "v1" else V2)
     for marker in checks:
         require(any(line.startswith(marker) for line in serial.splitlines()), "Missing " + marker)
     hierarchy = "tmpfs" if case == "v1" else "cgroup2fs"
@@ -110,7 +118,8 @@ def check_server(serial, boot, case, el):
         else "/system.slice/pbsjobsv2.service/job-5.pbs-lab"
     )
     require(
-        boot.count("oom_memcg=" + leaf + ",") == 1
+        boot.count("oom_memcg=") == 1
+        and boot.count("oom_memcg=" + leaf + ",") == 1
         and boot.count("Memory cgroup out of memory: Killed process") == 1,
         "Kernel OOM mismatch",
     )
@@ -119,7 +128,9 @@ def check_server(serial, boot, case, el):
 
 def check_log(serial, boot, el, case, fingerprint, hashes):
     require(
-        not re.search(r"^(FAIL|Traceback|LAB_RC=[1-9])|scriptlet failed|FAILED \(", serial, re.M),
+        not re.search(
+            r"^(FAIL|Traceback|LAB_RC=[1-9])|scriptlet failed|FAILED \(", serial, re.MULTILINE
+        ),
         "Guest error",
     )
     require(
@@ -128,7 +139,7 @@ def check_log(serial, boot, el, case, fingerprint, hashes):
         "Kernel error or unclean shutdown",
     )
     system = re.search(
-        r"^LAB_BOOT Rocky Linux release (\d+\.\d+) .* (\S+) Enforcing$", serial, re.M
+        r"^LAB_BOOT Rocky Linux release (\d+\.\d+) .* (\S+) Enforcing$", serial, re.MULTILINE
     )
     require(
         system and system[1].split(".")[0] == el and (el != "8" or system[1] == "8.10"),
@@ -143,13 +154,20 @@ def check_log(serial, boot, el, case, fingerprint, hashes):
         "pbs_version = " + version,
     ]:
         require(marker in lines, "Missing " + marker)
-    require("192.0.2.40/32" in serial and re.search("^lo +", serial, re.M), "Missing loopback")
     require(
-        re.findall(r"^\[GNUPG:\] VALIDSIG .* ([0-9A-F]{40})$", serial, re.M) == [fingerprint],
+        "192.0.2.40/32" in serial and re.search("^lo +", serial, re.MULTILINE), "Missing loopback"
+    )
+    require(
+        re.findall(r"^\[GNUPG:\] VALIDSIG .* ([0-9A-F]{40})$", serial, re.MULTILINE)
+        == [fingerprint],
         "Unexpected primary key",
     )
     require(
-        len(re.findall(r"Header V4 RSA/SHA256 Signature, key ID [a-f0-9]+: OK", serial, re.I))
+        len(
+            re.findall(
+                r"Header V4 RSA/SHA256 Signature, key ID [a-f0-9]+: OK", serial, re.IGNORECASE
+            )
+        )
         == 10,
         "Missing verified RPM signatures",
     )
@@ -183,7 +201,7 @@ def validate(directory, assets, el, profile, sha, fingerprint):
         disks = (directory / (case + ".disks")).read_text()
         parent = "base-v1" if case == "v1" else "base-v2"
         require(
-            re.findall(r"^image: (.*)$", disks, re.M)
+            re.findall(r"^image: (.*)$", disks, re.MULTILINE)
             == [case + ".qcow2", parent + ".qcow2", "cloud.qcow2"],
             "Wrong disk chain",
         )
@@ -235,18 +253,26 @@ def main():
         "|---|---|---|---|---|---|---|---|",
         *rows,
         "",
-        "Each guest used a fresh QEMU disk, loopback only and SELinux enforcing. Each checked the "
-        "detached signature, ZIP and inner checksums, ten RPM signatures and four role hashes.",
+        (
+            "Each guest used a fresh QEMU disk, loopback only and SELinux enforcing. Each checked the "
+            "detached signature, ZIP and inner checksums, ten RPM signatures and four role hashes."
+        ),
         "",
-        "- Both hierarchies passed fresh install, disabled defaults, job accounting, CPU affinity, "
-        "memory control, attach, suspend/resume, rerun, live MoM restart, cleanup and a job after disabling hooks.",
+        (
+            "- Both hierarchies passed fresh install, disabled defaults, job accounting, CPU affinity, "
+            "memory control, attach, suspend/resume, rerun, live MoM restart, cleanup and a job after disabling hooks."
+        ),
         "- Each server observed exits 0, 137, 0 and one kernel OOM kill in the expected job cgroup.",
         "- v1 passed controller membership, reservation, device restrictions and failure handling.",
-        "- v2 passed delegation, quota, cpuset, swap, NUMA, resize events, resource publication, "
-        "device access, orphan cleanup and server restart.",
+        (
+            "- v2 passed delegation, quota, cpuset, swap, NUMA, resize events, resource publication, "
+            "device access, orphan cleanup and server restart."
+        ),
         "",
-        "Device tests used virtual serial devices and synthetic GPU inventory. Physical GPU isolation "
-        "and multi-host execution are outside this suite. Client and execution checks cover installation and version.",
+        (
+            "Device tests used virtual serial devices and synthetic GPU inventory. Physical GPU isolation "
+            "and multi-host execution are outside this suite. Client and execution checks cover installation and version."
+        ),
         "",
         "## Tested ZIP SHA-256 values",
         "",

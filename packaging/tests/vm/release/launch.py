@@ -1,11 +1,11 @@
 """Boot independent offline Rocky guests with two null serial device fixtures."""
 
-from concurrent.futures import ThreadPoolExecutor
 import os
-from pathlib import Path
 import subprocess as sp
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 
 def boot(name, parent):
@@ -122,18 +122,11 @@ if __name__ == "__main__":
         cpu = "max,-adx" if os.environ["EL"] == "10" else "Nehalem"
     print("QEMU", accelerator, cpu, flush=True)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        for pair in (("base-v1", "base-v2"), ("v1", "v2"), ("client", "execution")):
-            results = [
-                pool.submit(
-                    boot,
-                    case,
-                    "cloud"
-                    if case.startswith("base-")
-                    else "base-v1"
-                    if case == "v1"
-                    else "base-v2",
-                )
-                for case in pair
-            ]
+        for parents in (
+            {"base-v1": "cloud", "base-v2": "cloud"},
+            {"v1": "base-v1", "v2": "base-v2"},
+            {"client": "base-v2", "execution": "base-v2"},
+        ):
+            results = [pool.submit(boot, case, parent) for case, parent in parents.items()]
             for result in results:
                 result.result()
