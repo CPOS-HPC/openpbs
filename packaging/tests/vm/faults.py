@@ -20,7 +20,7 @@ def submit(request):
 
 def test_faults():
     require(os.geteuid() == 0 and Path('/run/openpbs-disposable-vm').is_file()
-            and output('systemd-detect-virt', '--vm') == 'qemu'
+            and output('systemd-detect-virt', '--vm') in ('qemu', 'kvm')
             and output('hostname', '-s') == 'pbs-lab' and os.listdir('/sys/class/net') == ['lo']
             and not list(Path('/dev').glob('nvidia*')), 'Requires a GPU-free disposable lab')
     server = Server('pbs-lab', stat=False)

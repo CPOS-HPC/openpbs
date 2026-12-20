@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the shipped hook only on a disposable, loopback-only Rocky guest.
 set -Eeuo pipefail
-[[ $(systemd-detect-virt --vm) == qemu && -f /run/openpbs-disposable-vm ]]
+[[ $(systemd-detect-virt --vm) =~ ^(qemu|kvm)$ && -f /run/openpbs-disposable-vm ]]
 [[ $(hostname -s) == pbs-lab && $(ls /sys/class/net) == lo && -f /root/seed.id ]]
 [[ -d /sys/fs/cgroup/memory && -d /sys/fs/cgroup/devices ]]
 export PATH=/opt/pbs/bin:/opt/pbs/sbin:/usr/sbin:/usr/bin

@@ -27,7 +27,7 @@ exec python3 -c 'import time; a=bytearray(%d*1024*1024); time.sleep(2)'
 
 def check():
     require(os.geteuid() == 0 and Path('/run/openpbs-disposable-vm').is_file()
-            and output('systemd-detect-virt', '--vm') == 'qemu'
+            and output('systemd-detect-virt', '--vm') in ('qemu', 'kvm')
             and output('hostname', '-s') == 'pbs-lab' and os.listdir('/sys/class/net') == ['lo']
             and len(Path('/proc/swaps').read_text().splitlines()) == 1,
             'Requires a swap-free isolated test VM')

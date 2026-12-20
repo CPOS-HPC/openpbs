@@ -35,4 +35,4 @@ Both profiles use the same source. Compat reproduces selected build settings. Ea
 
 ### 驗證範圍 · Validation
 
-[All six tag CI jobs passed](https://github.com/@REPO@/actions/runs/@RUN@). Each ran offline tests, package verification, an SRPM rebuild, role installation checks, a PostgreSQL dump and restore, and a Python hook test. Both cgroups hooks remain disabled by default. Live cluster upgrades, rollback and physical GPU qualification are separate from these container checks.
+[All six builds and signed VM tests passed](https://github.com/@REPO@/actions/runs/@RUN@). Each build ran offline tests, package verification, an SRPM rebuild, role installation checks, a PostgreSQL dump and restore, and a Python hook test. After signing, 24 fresh Rocky guests verified signatures and role installations, including server and devel tests on both cgroups v1 and v2. Both cgroups hooks remain disabled by default. Live cluster upgrades, rollback and physical GPU qualification are separate from this workflow. The post-signing VM report has a separate SHA-256 below.

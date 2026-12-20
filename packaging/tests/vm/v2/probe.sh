@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Disposable, CPU-only guests. Never enable a controller on the host root.
 set -Eeuo pipefail
-[[ $EUID == 0 && $(systemd-detect-virt --vm) == qemu ]]
+[[ $EUID == 0 && $(systemd-detect-virt --vm) =~ ^(qemu|kvm)$ ]]
 [[ $(ls /sys/class/net) == lo && -f /run/openpbs-disposable-vm ]]
 [[ $(hostname -s) == pbs-lab && $(stat -fc %T /sys/fs/cgroup) == cgroup2fs ]]
 [[ $(getenforce) == Enforcing ]]
