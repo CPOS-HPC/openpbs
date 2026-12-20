@@ -4,9 +4,14 @@
 
 ## 選擇版本 · Select a build
 
-CPOS-HPC 提供的下游 RPM，適用於全新安裝。既有叢集請先備份設定和資料庫，另行演練升級及回復。這批 RPM 未簽章。SHA-256 可檢查檔案完整性，無法驗證發行者身分。請遵守站點的簽章政策。
+CPOS-HPC 提供的下游 RPM，適用於全新安裝。既有叢集請先備份設定和資料庫，另行演練升級及回復。請先從可信的獨立管道核對完整主金鑰指紋。
 
-These unsigned downstream packages are for fresh installations. Back up configuration and data and rehearse upgrades and rollback separately. SHA-256 checks integrity. Follow your site's signing policy.
+These signed downstream RPMs are for fresh installations. Back up configuration and data and rehearse upgrades and rollback separately. Confirm the full primary fingerprint with your release administrator over an independent trusted channel before trusting this key.
+
+**GPG 主金鑰指紋 / Primary fingerprint**
+`@FINGERPRINT@`
+
+[Public key](https://github.com/@REPO@/releases/download/@TAG@/RPM-GPG-KEY-openpbs.asc) · [Signed checksum list](https://github.com/@REPO@/releases/download/@TAG@/SHA256SUMS.asc)
 
 | Rocky Linux | RPM | Tested PostgreSQL |
 |---|---|---|
@@ -25,15 +30,15 @@ These unsigned downstream packages are for fresh installations. Back up configur
 Check hostname resolution and configure the matching Rocky and EPEL repositories. Use PowerTools on EL8 or CRB on EL9/10 as needed. Run the examples in a clean directory using Bash.
 
 ```bash
-sudo dnf install unzip dnf-plugins-core epel-release
+sudo dnf install unzip gnupg2 dnf-plugins-core epel-release
 command -v curl || sudo dnf install curl
 ```
 
 Rocky 8.10 新裝 server 若需選擇 PostgreSQL 10 模組，請在安裝前執行 `sudo dnf module enable postgresql:10`。Do this only on a fresh EL8 server. Leave existing PostgreSQL streams and databases untouched.
 
-## 2. 下載及驗證 · Download and verify
+## 2. 簽章及校驗碼 · Verify GPG signatures and SHA-256
 
-以下自動選擇 Rocky 主版本，預設為 hardened。需要 compat 時請先更改 `profile`。For compat, change only the profile. Stop on any checksum error.
+以下自動選擇 Rocky 主版本，預設為 hardened。需要 compat 時請先更改 `profile`。For compat, change only the profile. Stop if any command fails. The verification below uses temporary GPG and RPM keyrings.
 
 ```bash
 profile=hardened
@@ -44,21 +49,44 @@ base=https://github.com/@REPO@/releases/download/@TAG@
 (
   set -euo pipefail
   test "$(uname -m)" = x86_64
-  curl -fL "$base/SHA256SUMS" -o SHA256SUMS
-  curl -fL "$base/$bundle" -o "$bundle"
-  awk -v file="$bundle" '$2 == file' SHA256SUMS | sha256sum -c -
+  for file in RPM-GPG-KEY-openpbs.asc SHA256SUMS SHA256SUMS.asc "$bundle"
+  do
+    curl -fL "$base/$file" -o "$file"
+  done
+  export GNUPGHOME
+  GNUPGHOME=$(mktemp -d)
+  trap 'rm -rf -- "$GNUPGHOME"' EXIT
+  key=RPM-GPG-KEY-openpbs.asc
+  gpg --batch --import "$key"
+  actual=$(gpg --batch --with-colons --list-keys | awk -F: '$1=="pub"{want=1} $1=="fpr" && want{print $10; want=0}')
+  test "$actual" = '@FINGERPRINT@'
+  gpg --batch --verify SHA256SUMS.asc SHA256SUMS
+  for file in "$key" "$bundle" INSTALL.md
+  do
+    awk -v file="$file" '$2 == file' SHA256SUMS | sha256sum -c -
+  done
+  db="$GNUPGHOME/rpmdb"
+  mkdir "$db"
+  rpmkeys --dbpath "$db" --import "$key"
   mkdir "$evr"
   unzip -q "$bundle" -d "$evr"
   cd "$evr"
   sha256sum -c SHA256SUMS
+  for file in RPMS/x86_64/*.rpm SRPMS/*.rpm
+  do
+    result=$(LC_ALL=C rpmkeys --dbpath "$db" -Kv "$file")
+    echo "$result" | grep -E 'RSA/SHA256 Signature, key ID [0-9a-fA-F]+: OK'
+  done
 )
 ```
 
-兩次校驗均通過後再安裝。若只下載單一 RPM，請以外層校驗清單核對該檔案。For a single RPM, use the release-level SHA256SUMS with the exact filename in place of `$bundle` in the awk command. Each ZIP also includes the source RPM, debug packages, build metadata and license files.
+請先將本檔存為 `INSTALL.md`。若只需單一 RPM，請先驗證主金鑰指紋和 `SHA256SUMS.asc`，用外層清單核對 RPM 檔名及雜湊，再以相同方式驗章。只有 digest OK 並不足夠。
+
+Save this guide as `INSTALL.md` before running the commands. For a standalone RPM, verify the key and signed checksum list first, select its exact filename from the outer list, then run the same `rpmkeys` verification on that file. Require a valid RSA/SHA256 signature in addition to the digests. The outer list covers the signed ZIPs. The inner list covers each signed package and manifest.
 
 ## 3. 安裝一種角色 · Install one role
 
-在同一 Bash 工作階段中選擇一個角色。Set `role` to exactly one of the following. Avoid wildcard installs. The three role RPMs conflict with each other.
+驗證成功後才將金鑰匯入系統 RPM 資料庫，並在同一 Bash 工作階段中選擇一個角色。Importing the key below grants system-wide RPM trust. Follow your site policy. Set `role` to exactly one of the following. Avoid wildcard installs. The three role RPMs conflict with each other.
 
 | role | 適用主機 | Components |
 |---|---|---|
@@ -67,14 +95,15 @@ base=https://github.com/@REPO@/releases/download/@TAG@
 | `client` | 登入或提交節點 | CLI only |
 
 ```bash
+sudo rpmkeys --import RPM-GPG-KEY-openpbs.asc
 role=server
 pkgdir="./$evr/RPMS/x86_64"
-sudo dnf install "$pkgdir/openpbs-$role-$evr.x86_64.rpm"
+sudo dnf --setopt=localpkg_gpgcheck=1 install "$pkgdir/openpbs-$role-$evr.x86_64.rpm"
 rpm -q "openpbs-$role"
 /opt/pbs/bin/qstat --version
 ```
 
-需要開發標頭時可加裝同版 `sudo dnf install "$pkgdir/openpbs-devel-$evr.x86_64.rpm"`。The devel package is optional. RPM scriptlets run post-install setup automatically.
+需要開發標頭時可加裝同版 `sudo dnf --setopt=localpkg_gpgcheck=1 install "$pkgdir/openpbs-devel-$evr.x86_64.rpm"`。The devel package is optional. RPM scriptlets run post-install setup automatically.
 
 ## 4. 設定與檢查 · Configure and check
 

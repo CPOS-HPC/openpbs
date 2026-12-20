@@ -154,4 +154,5 @@ from their respective output directories and the bundle digest. The builder
 RPM inventory and image IDs accompany the logs. Failure logs are uploaded
 as well. A failed run cannot qualify a candidate. These gates do not start
 PBS daemons. Live cgroup enforcement needs the [VM tests](NATIVE-EL9-EL10.md#test-on-native-guests).
-PTL, rollback review, signing and release approval remain separate.
+[RPM signing](RPM-SIGNING.md) runs separately after verification. PTL,
+rollback review and deployment approval remain separate.

@@ -31,7 +31,9 @@ make -C packaging rebuild JOBS=8
 
 The source archive contains the committed downstream tree except packaging/.
 The SRPM includes the rendered SPEC and any extra packaging patches.
-Keep unsigned packages out of production pending the release gates.
+Local builds and the six CI build artifacts are unsigned. Use the
+[signed release process](docs/RPM-SIGNING.md) for new tags and verify
+downloads using the instructions attached to that release.
 
 * [Official RPM comparison and optional compatible build](docs/OFFICIAL-BUILD.md)
 * [Opt-in cgroups v2 for CPU and NVIDIA jobs](docs/CGROUPS-V2.md) · [Rocky 8, 9 and 10 VM results](tests/vm/v2/README.md)

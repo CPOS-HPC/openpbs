@@ -55,7 +55,7 @@ class Release(unittest.TestCase):
         return bundle
 
     def prepare(self):
-        release.prepare(self.root, self.dist, SHA, 'example/openpbs', '123')
+        release.prepare(self.root, self.dist, SHA)
 
     def test_tag(self):
         release.check_tag(release.TAG)
@@ -65,19 +65,21 @@ class Release(unittest.TestCase):
 
     def test_complete_matrix(self):
         self.prepare()
+        self.assertEqual(len(list(self.dist.iterdir())), 6)
+        for bundle in self.dist.iterdir():
+            original, = self.root.glob('rocky*/**/' + bundle.name)
+            self.assertEqual(bundle.read_bytes(), original.read_bytes())
+
+    def test_signed_docs(self):
         assets = self.dist / 'assets'
-        self.assertEqual(len(list(assets.glob('*.zip'))), 6)
-        self.assertEqual(len(list(assets.glob('*.rpm'))), 24)
-        self.assertEqual(len(list(assets.iterdir())), 32)
-        lines = (assets / 'SHA256SUMS').read_text().splitlines()
-        self.assertEqual(len(lines), 31)
-        for line in lines:
-            sha, name = line.split('  ')
-            self.assertEqual(sha, release.digest((assets / name).read_bytes()))
+        assets.mkdir(parents=True)
+        release.render_docs(self.dist, SHA, 'example/openpbs', '123', 'A' * 40)
         for doc in (assets / 'INSTALL.md', self.dist / 'notes.md'):
             text = doc.read_text()
             self.assertIn('/example/openpbs/releases/download/' + release.TAG + '/', text)
             self.assertIn('/actions/runs/123', text)
+            self.assertIn('A' * 40, text)
+            self.assertIn('SHA256SUMS.asc', text)
             self.assertNotRegex(text, '@[A-Z]+@')
 
     def test_missing_target(self):
