@@ -45,7 +45,7 @@ gh variable set RPM_GPG_FINGERPRINT --repo "$repo" --env rpm-signing --body "$fi
 
 Rotate all three settings together between runs. Retain old public keys
 for historical downloads. Test the new key on a private copy of the
-packages before authorizing a tag. Never upload a rehearsal key.
+packages before authorizing a tag. Never upload a rehearsal private key.
 
 ## Signing and verification
 
@@ -64,7 +64,13 @@ packages before authorizing a tag. Never upload a rehearsal key.
   package bytes and updated manifest.
 - The outer `SHA256SUMS` covers the public key, guide, six ZIPs and 24
   standalone packages. Its detached signature is `SHA256SUMS.asc`.
-  The publication job receives only the signed files and notes.
+  Six read-only VM jobs verify those bytes against the signer's primary
+  fingerprint. They have no access to the signing environment. The report
+  job checks the evidence against the same artifact, then produces
+  `VM-REPORT.md`. Its SHA-256 is in the release notes. The report is
+  generated after signing and falls outside the signed checksum list.
+  Publication verifies both the report digest and the tested checksum
+  list digest before creating a draft.
   Follow the release's [installation guide](../release/INSTALL.md.in)
   to check the fingerprint, detached signature, file hashes and packages.
 

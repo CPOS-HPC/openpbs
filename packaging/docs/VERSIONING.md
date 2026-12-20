@@ -51,12 +51,17 @@ requests and manual runs also check the bundles but cannot publish.
 For a new tag, a separate read-only job in the
 [`rpm-signing` environment](RPM-SIGNING.md) signs and verifies all 60 RPMs
 and rebuilds the bundles. Other events rehearse the same process using
-a disposable key. Their signed output is discarded.
+a disposable key. The public rehearsal inputs expire after one day.
+
+The [post-signing VM gate](../tests/vm/release/) requires all six targets
+to pass on clean Rocky guests and a separate report job to validate 24
+sets of evidence. VM jobs consume the same immutable artifact ID used
+for publication. Failed or missing evidence blocks draft creation.
 
 Only the publication job receives write permission. It checks the remote
 tag and consumes the signed artifact by ID. Its draft contains six ZIPs,
 24 role RPMs, `INSTALL.md`, `RPM-GPG-KEY-openpbs.asc`, `SHA256SUMS` and
-`SHA256SUMS.asc`. It checks all 34 GitHub asset digests and the tag again
+`SHA256SUMS.asc`, plus `VM-REPORT.md`. It checks all 35 asset digests and the tag again
 before publishing. Each ZIP includes its SRPM, debug packages, provenance
 and checksums. The [templates](../release/) generate installation and
 verification instructions and release notes.

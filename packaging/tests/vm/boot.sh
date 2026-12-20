@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 # Only run inside a disposable guest created by the NoCloud seed.
-[[ $(systemd-detect-virt --vm) == qemu ]]
+[[ $(systemd-detect-virt --vm) =~ ^(qemu|kvm)$ ]]
 exec </dev/ttyS1 >/dev/ttyS1 2>&1
 stty raw -echo
 export PATH=/opt/pbs/bin:/opt/pbs/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin

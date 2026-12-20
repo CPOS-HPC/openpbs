@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-[[ $(systemd-detect-virt --vm) == qemu && $(ls /sys/class/net) == lo && -f /run/openpbs-disposable-vm ]]
+[[ $(systemd-detect-virt --vm) =~ ^(qemu|kvm)$ && $(ls /sys/class/net) == lo && -f /run/openpbs-disposable-vm ]]
 [[ $(hostname -s) == pbs-lab && -f /lab/history.sql ]]
 source /lab/history-count.sh
 export PATH=/opt/pbs/bin:/opt/pbs/sbin:/usr/sbin:/usr/bin
 cd /root
 trap 'echo "FAIL $* line $LINENO"; journalctl -u pbs -n 12 --no-pager; exit 1' ERR
-new=(/lab/new/openpbs-{server,devel}-26*.rpm)
+new=("${LAB_RPM_DIR:-/lab/new}"/openpbs-{server,devel}-[0-9]*.rpm)
 old=(/lab/old/openpbs-{server,devel}-23*.rpm)
 start() {
     date -u
@@ -53,6 +53,12 @@ case "$1" in
         qmgr -c 'set node pbs-lab resources_available.ncpus=2'
         qmgr -c 'set server scheduling=True'
         pbsnodes -a
+        for i in {1..120}; do
+            if pbsnodes -av > /tmp/lab-node && grep -q 'state = free' /tmp/lab-node; then break; fi
+            sleep 1
+        done
+        grep 'state = free' /tmp/lab-node
+        echo 'PASS node ready before first job'
         submit -N 00123 >seed.id
         state "$(cat seed.id)" F
         grep 'Exit_status = 0' /tmp/check

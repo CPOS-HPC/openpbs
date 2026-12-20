@@ -72,17 +72,20 @@ def live(job, attempt=1):
     return sid, cpus
 
 
-def check_guest():
+def check_guest(v2=True):
     require(os.geteuid() == 0 and Path('/run/openpbs-disposable-vm').is_file()
-            and output('systemd-detect-virt', '--vm') == 'qemu'
+            and output('systemd-detect-virt', '--vm') in ('qemu', 'kvm')
             and output('hostname', '-s') == 'pbs-lab' and os.listdir('/sys/class/net') == ['lo']
             and len(Path('/proc/swaps').read_text().splitlines()) == 1
             and not any(os.getenv(k) for k in ('PBS_DEFAULT', 'PBS_CONF_FILE', 'PBS_SERVER'))
             and 'PBS_SERVER=pbs-lab' in Path('/etc/pbs.conf').read_text().splitlines()
-            and BASE.is_dir() and not output(BIN + 'qselect'), 'Requires an idle isolated guest')
-    require('enabled = true' in output(BIN + 'qmgr', '-c', 'list hook pbs_cgroups_v2')
-            and 'enabled = false' in output(BIN + 'qmgr', '-c', 'list hook pbs_cgroups'),
-            'Enable only the v2 hook')
+            and (not v2 or BASE.is_dir()) and not output(BIN + 'qselect'), 'Requires an idle isolated guest')
+    active, inactive = ('pbs_cgroups_v2', 'pbs_cgroups')
+    if not v2:
+        active, inactive = inactive, active
+    require('enabled = true' in output(BIN + 'qmgr', '-c', 'list hook ' + active)
+            and 'enabled = false' in output(BIN + 'qmgr', '-c', 'list hook ' + inactive),
+            'Enable only ' + active)
 
 
 def restart():

@@ -1,8 +1,9 @@
-"""Rehearse release signing with a disposable key. Never emit publishable artifacts."""
+"""Rehearse release signing with a disposable key. Optionally stage public test inputs for VMs."""
 import argparse
 import os
 from pathlib import Path
 import secrets
+import shutil
 import subprocess as sp
 import sys
 import tempfile
@@ -83,13 +84,20 @@ def rehearse(source, temp):
     else:
         raise AssertionError('Unsigned RPM accepted')
     print('Disposable-key verification passed for six ZIPs, 24 role RPMs and 60 package signatures')
+    return fingerprint
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
+    parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     os.umask(0o077)
     os.environ['LC_ALL'] = 'C.UTF-8'
     with tempfile.TemporaryDirectory(dir='/tmp', prefix='openpbs-sign-test-') as tmp:
-        rehearse(args.source, Path(tmp))
+        fingerprint = rehearse(args.source, Path(tmp))
+        if args.output:
+            shutil.copytree(Path(tmp) / 'signed', args.output)
+            if 'GITHUB_OUTPUT' in os.environ:
+                with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+                    print('fingerprint=' + fingerprint, file=out)
