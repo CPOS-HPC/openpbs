@@ -1,6 +1,11 @@
 # Rollback decision
 
 **Keep scheduling and client access disabled throughout restoration.**
+The [26.12.08-1 rehearsal](VM-RESULTS-26.12.08-1.md#rollback) reproduced
+loss of the administrative offline flag on both downgrades to the official
+23.06.06-0 RPMs and on all five starts from the original vendor checkpoint.
+The job history remained intact in both downgrade tests.
+
 The [release 4 tests](VM-RESULTS-26.12.01-4.md) used the supplied
 23.06.06-0 binaries. A clean cold restore and RPM downgrades from both
 hardened and compat lost the administrative offline flag. The stopped

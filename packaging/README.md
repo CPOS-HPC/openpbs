@@ -36,6 +36,7 @@ Local builds and the six CI build artifacts are unsigned. Use the
 downloads using the instructions attached to that release.
 
 * [Official RPM comparison and optional compatible build](docs/OFFICIAL-BUILD.md)
+* [26.12.08-1 signed EL8 RPMs: upgrade from 23.06.06, mixed versions, recovery and rollback](docs/VM-RESULTS-26.12.08-1.md)
 * [Opt-in cgroups v2 for CPU and NVIDIA jobs](docs/CGROUPS-V2.md) · [Rocky 8, 9 and 10 VM results](tests/vm/v2/README.md)
 * [26.12.03 live-job and rollback results](docs/VM-RESULTS-26.12.03-1.md) · [Cgroups and GPU tests](tests/gpu/README.md)
 * [250,001-job recovery benchmark](docs/RECOVERY-250001.md)
