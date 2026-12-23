@@ -8889,6 +8889,30 @@ main(int argc, char *argv[])
 
 	if (exiting_tasks)
 		scan_for_exiting();
+#ifndef WIN32
+	if (!kill_jobs_on_exit) {
+		time_now = time(NULL);
+		for (pjob = GET_NEXT(svr_alljobs); pjob; pjob = GET_NEXT(pjob->ji_alljobs)) {
+			int running = check_job_substate(pjob, JOB_SUBSTATE_RUNNING);
+			if (!running && !check_job_substate(pjob, JOB_SUBSTATE_SUSPEND) &&
+			    !check_job_substate(pjob, JOB_SUBSTATE_SCHSUSP))
+				continue;
+
+			pjob->ji_extended.ji_ext.ji_walltime_saved = 0;
+			if (running && pjob->ji_walltime_stamp > 0 && time_now >= pjob->ji_walltime_stamp &&
+			    pjob->ji_qs.ji_stime > 0) {
+				update_walltime(pjob);
+				pjob->ji_extended.ji_ext.ji_walltime_saved = time_now;
+				pjob->ji_extended.ji_ext.ji_walltime_start = pjob->ji_qs.ji_stime;
+			}
+			/* A quick save would omit the accumulated usage. */
+			get_jattr(pjob, JOB_ATR_resc_used)->at_flags |= ATR_VFLAG_MODIFY;
+			if (job_save(pjob) != 0)
+				log_event(PBSEVENT_ERROR, PBS_EVENTCLASS_JOB, LOG_ERR,
+					  pjob->ji_qs.ji_jobid, "Failed to save job on MoM exit");
+		}
+	}
+#endif
 	(void) mom_close_poll();
 	send_pending_updates();
 

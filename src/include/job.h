@@ -594,6 +594,9 @@ struct job {
 			unsigned long long ji_pagg;
 			/* ALPS process aggregate ID */
 #endif /* MOM_ALPS */
+			/* Graceful stop checkpoint in the existing 256-byte save area. */
+			time_t ji_walltime_saved;
+			time_t ji_walltime_start;
 #endif /* PBS_MOM */
 		} ji_ext;
 	} ji_extended;
