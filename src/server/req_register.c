@@ -512,6 +512,29 @@ req_register(struct batch_request *preq)
 	return;
 }
 
+/* Avoid routing a retry to a truncated destination. */
+static int
+moved_parent(struct depend_job *target, const job *parent)
+{
+	const char *server = strchr(parent->ji_qs.ji_destin, '@');
+	if (!server || !server[1] || strlen(server + 1) >= sizeof(target->dc_svr))
+		return 0;
+	strcpy(target->dc_svr, server + 1);
+	pbs_strncpy(target->dc_child, parent->ji_qs.ji_jobid, sizeof(target->dc_child));
+	return 1;
+}
+
+static void
+dependency_reason(char *reason, size_t size, const char *parent, int code, const char *msg)
+{
+	if (code == PBSE_HISTJOBID)
+		snprintf(reason, size, "%s %s, dependency satisfied", parent, msg_historyjobid);
+	else if (code == PBSE_HISTDEPEND)
+		snprintf(reason, size, "%s %s", parent, msg_histdepend);
+	else
+		snprintf(reason, size, "%s%s%s%s", msg_regrej, parent, msg ? " " : "", msg ? msg : "");
+}
+
 /**
  * @brief
  * 		post_doq (que not dog) - post request/reply processing for depend_on_que
@@ -536,15 +559,7 @@ post_doq(struct work_task *pwt)
 	if (code) {
 		/* log_eventf uses private storage. Keep a complete local reason
 		 * across lookups and remote registration for check_block/job_abt. */
-		if (code == PBSE_HISTJOBID)
-			snprintf(reason, sizeof(reason), "%s %s, dependency satisfied", parent, msg_historyjobid);
-		else if (code == PBSE_HISTDEPEND)
-			snprintf(reason, sizeof(reason), "%s %s", parent, msg_histdepend);
-		else {
-			const char *msg = pbse_to_txt(code);
-			snprintf(reason, sizeof(reason), "%s%s%s%s", msg_regrej, parent,
-				 msg ? " " : "", msg ? msg : "");
-		}
+		dependency_reason(reason, sizeof(reason), parent, code, pbse_to_txt(code));
 		log_event(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_INFO, jobid, reason);
 
 		pjob = find_job(jobid);
@@ -559,13 +574,7 @@ post_doq(struct work_task *pwt)
 					 "sending dependency request to remote server");
 				log_event(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_INFO, jobid, log_msg);
 				if (ppjob && (check_job_state(ppjob, JOB_STATE_LTR_MOVED)) && (check_job_substate(ppjob, JOB_SUBSTATE_MOVED))) {
-					char *destin;
-					/* job destination should be <remote queue>@<remote server> */
-					destin = strchr(ppjob->ji_qs.ji_destin, (int) '@');
-					if (destin != NULL) {
-						strncpy(pparent.dc_child, ppjob->ji_qs.ji_jobid, sizeof(pparent.dc_child));
-						destin++;
-						strncpy(pparent.dc_svr, destin, sizeof(pparent.dc_svr) - (destin - ppjob->ji_qs.ji_destin));
+					if (moved_parent(&pparent, ppjob)) {
 						rc = send_depend_req(pjob, &pparent, preq->rq_ind.rq_register.rq_dependtype,
 								     JOB_DEPEND_OP_REGISTER,
 								     SYNC_SCHED_HINT_NULL, post_doq);
