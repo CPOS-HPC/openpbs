@@ -1588,3 +1588,16 @@ break_comma_list(const std::string &strlist)
 		ret.push_back(str);
 	return ret;
 }
+
+/* Consume create_execvnode's borrowed storage before any subsequent call. */
+void
+log_allocation(int event, int severity, const std::string &name, const char *message,
+	       const char *kind, const char *allocation)
+{
+	constexpr int limit = 1024;
+	if (allocation == nullptr || !*allocation)
+		allocation = "<unavailable>";
+	log_eventf(event, PBS_EVENTCLASS_JOB, severity, name,
+		   "%s; %s exec_vnode=%.*s%s", message, kind, limit, allocation,
+		   strnlen(allocation, limit + 1) > limit ? "...[truncated]" : "");
+}

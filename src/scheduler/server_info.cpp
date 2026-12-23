@@ -2772,9 +2772,6 @@ update_universe_on_run_helper(status *policy, int pbs_sd, resource_resv *rr, uns
 	if (rr == NULL)
 		return false;
 
-	if (!(flags & RURR_NOPRINT))
-		log_event(PBSEVENT_SCHED, PBS_EVENTCLASS_JOB, LOG_INFO, rr->name, "Job run");
-
 	sinfo = rr->server;
 	if (rr->is_job)
 		qinfo = rr->job->queue;
@@ -2875,6 +2872,16 @@ update_universe_on_run_helper(status *policy, int pbs_sd, resource_resv *rr, uns
 	return true;
 }
 
+/* Log before combine_nspec_array coalesces chunks on the same vnode. */
+static void
+log_run_decision(int sd, resource_resv *rr, std::vector<nspec *> &ns, unsigned int flags)
+{
+	if (rr && !(flags & RURR_NOPRINT) && will_log_event(PBSEVENT_SCHED))
+		log_allocation(PBSEVENT_SCHED, LOG_INFO, rr->name, "Job run",
+			       sd == SIMULATE_SD ? "calendar prediction" : "scheduler decision",
+			       ns.empty() ? nullptr : create_execvnode(ns));
+}
+
 /**
  * @brief Update scheduler's cache of the universe when a job/resv runs
  * 
@@ -2893,6 +2900,7 @@ update_universe_on_run_helper(status *policy, int pbs_sd, resource_resv *rr, uns
 bool
 update_universe_on_run(status *policy, int pbs_sd, resource_resv *rr, std::vector<nspec *> &orig_ns, unsigned int flags)
 {
+	log_run_decision(pbs_sd, rr, orig_ns, flags);
 	if (!rr->nspec_arr.empty())
 		free_nspecs(rr->nspec_arr);
 
@@ -2926,6 +2934,8 @@ update_universe_on_run(status *policy, int pbs_sd, resource_resv *rr, std::vecto
 bool
 update_universe_on_run(status *policy, int pbs_sd, resource_resv *rr, unsigned int flags)
 {
+	if (rr)
+		log_run_decision(pbs_sd, rr, rr->nspec_arr, flags);
 	return update_universe_on_run_helper(policy, pbs_sd, rr, flags);
 }
 
