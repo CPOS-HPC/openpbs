@@ -163,7 +163,8 @@ encode_unkn(const attribute *attr, pbs_list_head *phead, char *atname, char *rsn
 	svrattrl *plist;
 	svrattrl *pnew;
 	svrattrl *xprior = NULL;
-	int first = 1;
+	svrattrl *first = NULL;
+	int count = 0;
 
 	if (!attr)
 		return (-2);
@@ -174,8 +175,10 @@ encode_unkn(const attribute *attr, pbs_list_head *phead, char *atname, char *rsn
 
 	while (plist != NULL) {
 		pnew = (svrattrl *) malloc(plist->al_tsize);
-		if (pnew == NULL)
+		if (pnew == NULL) {
+			free_svrattrl(first);
 			return (-1);
+		}
 		CLEAR_LINK(pnew->al_link);
 		pnew->al_sister = NULL;
 		pnew->al_tsize = plist->al_tsize;
@@ -200,20 +203,24 @@ encode_unkn(const attribute *attr, pbs_list_head *phead, char *atname, char *rsn
 			(void) memcpy(pnew->al_value, plist->al_value,
 				      pnew->al_valln);
 		}
-		if (phead)
+		if (phead) {
 			append_link(phead, &pnew->al_link, pnew);
-		if (first) {
-			if (rtnl)
-				*rtnl = pnew;
-			first = 0;
-		} else {
-			if (xprior)
-				xprior->al_sister = pnew;
+			count++;
 		}
+		if (xprior)
+			xprior->al_sister = pnew;
+		else
+			first = pnew;
 		xprior = pnew;
 
 		plist = (svrattrl *) GET_NEXT(plist->al_link);
 	}
+	if (rtnl)
+		*rtnl = first;
+	else if (!phead)
+		free_svrattrl(first);
+	if (phead)
+		return (count);
 	return (1);
 }
 
