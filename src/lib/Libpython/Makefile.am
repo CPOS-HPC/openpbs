@@ -39,6 +39,7 @@
 
 #
 
+noinst_HEADERS = resource_cache.h
 noinst_LIBRARIES = libpbspython.a libpbspython_svr.a
 
 libpbspython_a_CPPFLAGS = \
