@@ -179,8 +179,9 @@ encode_unkn(const attribute *attr, pbs_list_head *phead, char *atname, char *rsn
 			free_svrattrl(first);
 			return (-1);
 		}
-		CLEAR_LINK(pnew->al_link);
+		CLEAR_HEAD(pnew->al_link);
 		pnew->al_sister = NULL;
+		pnew->al_value = NULL;
 		pnew->al_tsize = plist->al_tsize;
 		pnew->al_nameln = plist->al_nameln;
 		pnew->al_rescln = plist->al_rescln;
