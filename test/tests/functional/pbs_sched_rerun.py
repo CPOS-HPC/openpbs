@@ -38,6 +38,7 @@
 # subject to Altair's trademark licensing policies.
 
 
+import re
 from tests.functional import *
 
 
@@ -116,3 +117,31 @@ e.accept()
         # second mom is occupied by maintenance reservation
         a = {'job_state': 'Q'}
         self.server.expect(JOB, a, id=jid)
+
+    @requirements(num_moms=2)
+    def test_run_allocation_after_reroute(self):
+        """Compare both scheduler decisions with server and start records."""
+        j = Job(TEST_USER, {'Resource_List.select': '1:ncpus=1'})
+        j.set_sleep_time(300)
+        jid = self.server.submit(j)
+
+        def allocation(attempt):
+            self.server.expect(JOB, {'job_state': 'R', 'run_count': attempt},
+                               id=jid)
+            vnode = self.server.status(JOB, id=jid)[0]['exec_vnode']
+            self.scheduler.log_match(
+                'Job;%s;Job run; scheduler decision exec_vnode=%s' %
+                (jid, vnode), n='ALL')
+            self.server.accounting_match(
+                r';S;%s;.*exec_vnode=%s( |$)' %
+                (re.escape(jid), re.escape(vnode)), regexp=True, n='ALL')
+            return vnode
+
+        first = allocation(1)
+        node = first.split(':', 1)[0].lstrip('(')
+        self.server.manager(MGR_CMD_SET, NODE, {'state': 'offline'}, id=node)
+        try:
+            self.server.rerunjob(jid)
+            self.assertNotEqual(first, allocation(2))
+        finally:
+            self.server.manager(MGR_CMD_SET, NODE, {'state': 'free'}, id=node)

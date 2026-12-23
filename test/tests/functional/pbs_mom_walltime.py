@@ -195,13 +195,17 @@ class TestMomWalltime(TestFunctional):
         self.server.expect(JOB, {'resources_used.walltime': 30}, op=GT,
                            id=jid, offset=30)
 
+        before = self.server.status(JOB, id=jid)[0]
+        old = BatchUtils().convert_duration(before['resources_used.walltime'])
         self.mom.stop(sig='-INT')
-        self.mom.start(args=['-p'])
+        try:
+            time.sleep(12)
+        finally:
+            self.mom.start(args=['-p'])
 
         self.server.expect(JOB, {ATTR_state: 'R'}, id=jid)
-        try:
-            self.assertFalse(
-                self.server.expect(JOB, {'resources_used.walltime': 30},
-                                   op=LT, id=jid, max_attempts=5, interval=5))
-        except PtlExpectError:
-            pass
+        self.server.expect(JOB, {'resources_used.walltime': old + 12},
+                           op=GE, id=jid)
+        after = self.server.status(JOB, id=jid)[0]
+        for key in ('session_id', 'run_count', 'exec_vnode', 'exec_host'):
+            self.assertEqual(before[key], after[key], key)
