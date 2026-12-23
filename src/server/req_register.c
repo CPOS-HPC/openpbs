@@ -525,29 +525,29 @@ post_doq(struct work_task *pwt)
 {
 	struct batch_request *preq = (struct batch_request *) pwt->wt_parm1;
 	char *jobid = preq->rq_ind.rq_register.rq_child;
-	char *msg;
+	char reason[LOG_BUF_SIZE];
+	const char *parent = preq->rq_ind.rq_register.rq_parent;
+	int code = preq->rq_reply.brp_code;
 	job *pjob;
 	job *ppjob;
 	struct depend_job pparent;
 	int rc;
 
-	if (preq->rq_reply.brp_code) {
-		/* request was rejected */
-		if (preq->rq_reply.brp_code == PBSE_HISTJOBID)
-			log_eventf(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_INFO, jobid,
-				   "%s %s, dependency satisfied", preq->rq_ind.rq_register.rq_parent, msg_historyjobid);
-		else if (preq->rq_reply.brp_code == PBSE_HISTDEPEND)
-			log_eventf(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_INFO, jobid,
-				   "%s %s", preq->rq_ind.rq_register.rq_parent, msg_histdepend);
-		else
-			log_eventf(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_INFO, jobid,
-				   "%s%s", msg_regrej, preq->rq_ind.rq_register.rq_parent);
+	if (code) {
+		/* log_eventf uses private storage. Keep a complete local reason
+		 * across lookups and remote registration for check_block/job_abt. */
+		if (code == PBSE_HISTJOBID)
+			snprintf(reason, sizeof(reason), "%s %s, dependency satisfied", parent, msg_historyjobid);
+		else if (code == PBSE_HISTDEPEND)
+			snprintf(reason, sizeof(reason), "%s %s", parent, msg_histdepend);
+		else {
+			const char *msg = pbse_to_txt(code);
+			snprintf(reason, sizeof(reason), "%s%s%s%s", msg_regrej, parent,
+				 msg ? " " : "", msg ? msg : "");
+		}
+		log_event(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_INFO, jobid, reason);
 
 		pjob = find_job(jobid);
-		if ((msg = pbse_to_txt(preq->rq_reply.brp_code)) != NULL) {
-			(void) strcat(log_buffer, " ");
-			(void) strcat(log_buffer, msg);
-		}
 		if (pjob) {
 			ppjob = find_job(preq->rq_ind.rq_register.rq_parent);
 			if (preq->rq_reply.brp_code == PBSE_JOB_MOVED) {
@@ -573,18 +573,18 @@ post_doq(struct work_task *pwt)
 							snprintf(log_msg, sizeof(log_msg), "%s",
 								 "Failed to send dependency request to remote server, aborting job");
 							log_event(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_ERR, jobid, log_msg);
-							check_block(pjob, log_buffer);
-							job_abt(pjob, log_buffer);
+							check_block(pjob, reason);
+							job_abt(pjob, reason);
 						}
 					} else {
 						/* Ideally if a job is moved, destination can not be empty */
 						/* If we come across an empty destination, abort the job */
-						check_block(pjob, log_buffer);
-						job_abt(pjob, log_buffer);
+						check_block(pjob, reason);
+						job_abt(pjob, reason);
 					}
 				} else {
-					check_block(pjob, log_buffer);
-					job_abt(pjob, log_buffer);
+					check_block(pjob, reason);
+					job_abt(pjob, reason);
 				}
 			} else if (preq->rq_reply.brp_code == PBSE_HISTJOBID) {
 				if (ppjob) {
@@ -594,8 +594,8 @@ post_doq(struct work_task *pwt)
 				}
 
 			} else {
-				check_block(pjob, log_buffer);
-				job_abt(pjob, log_buffer);
+				check_block(pjob, reason);
+				job_abt(pjob, reason);
 			}
 		}
 	}
