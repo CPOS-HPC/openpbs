@@ -269,6 +269,9 @@ add_str_to_unique_array(char ***str_arr, char *str);
  */
 void free_ptr_array(void *inp);
 
+void log_allocation(int event, int severity, const std::string &name, const char *message,
+		    const char *kind, const char *allocation);
+
 void log_eventf(int eventtype, int objclass, int sev, const std::string &objname, const char *fmt, ...);
 void log_event(int eventtype, int objclass, int sev, const std::string &objname, const char *text);
 

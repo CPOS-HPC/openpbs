@@ -6843,6 +6843,50 @@ resume_multinode(job *pjob)
 	}
 }
 
+#ifndef WIN32
+static volatile sig_atomic_t stop_requested;
+
+static void
+toggle_safe_stop(int sig)
+{
+	stop_requested = !stop_requested;
+}
+
+/* Called only between event-loop iterations. The administrator drains
+ * scheduling first. Never force an exit on timeout or a clock error. */
+static int
+safe_stop_ready(void)
+{
+	static time_t deadline;
+	struct timespec now;
+
+	if (!stop_requested) {
+		if (deadline)
+			log_event(PBSEVENT_SYSTEM, PBS_EVENTCLASS_SERVER, LOG_NOTICE, msg_daemonname, "Safe stop cancelled");
+		deadline = 0;
+		return 0;
+	}
+	if (clock_gettime(CLOCK_MONOTONIC, &now) != 0 || (deadline && now.tv_sec >= deadline)) {
+		stop_requested = 0;
+		deadline = 0;
+		log_event(PBSEVENT_SYSTEM, PBS_EVENTCLASS_SERVER, LOG_WARNING, msg_daemonname, "Safe stop expired, continuing");
+		return 0;
+	}
+	if (!deadline) {
+		deadline = now.tv_sec + 300;
+		log_event(PBSEVENT_SYSTEM, PBS_EVENTCLASS_SERVER, LOG_NOTICE, msg_daemonname, "Safe stop requested");
+	}
+	if (GET_NEXT(svr_newjobs) || exiting_tasks || termin_child)
+		return 0;
+	for (job *j = GET_NEXT(svr_alljobs); j; j = GET_NEXT(j->ji_alljobs)) {
+		if (j->ji_numnodes != 1 || !(j->ji_qs.ji_svrflags & JOB_SVFLG_HERE) ||
+		    !check_job_substate(j, JOB_SUBSTATE_RUNNING) || !j->ji_walltime_stamp)
+			return 0;
+	}
+	return stop_requested;
+}
+#endif
+
 #ifdef WIN32
 /**
  * @brief
@@ -6866,6 +6910,10 @@ main(int argc, char *argv[])
 	char *servername;
 	unsigned int serverport;
 	int recover = 0;
+#ifndef WIN32
+	const char *opt = getenv("PBS_MOM_SAFE_STOP");
+	int enable_safe_stop = opt && strcmp(opt, "1") == 0;
+#endif
 	time_t time_state_update = 0;
 	int tppfd; /* fd for rm and im comm */
 	double myla;
@@ -7857,7 +7905,10 @@ main(int argc, char *argv[])
 	 **	that is exec'ed will not have SIG_IGN set for anything.
 	 */
 	sigaction(SIGPIPE, &act, NULL);
+	if (enable_safe_stop && recover == 2 && !mock_run)
+		act.sa_handler = toggle_safe_stop;
 	sigaction(SIGUSR1, &act, NULL);
+	act.sa_handler = stop_me;
 #ifdef SIGINFO
 	sigaction(SIGINFO, &act, NULL);
 #endif
@@ -8407,6 +8458,10 @@ main(int argc, char *argv[])
 	for (; mom_run_state; finish_loop(wait_time)) {
 
 #ifndef WIN32
+		if (enable_safe_stop && safe_stop_ready()) {
+			log_event(PBSEVENT_SYSTEM, PBS_EVENTCLASS_SERVER, LOG_NOTICE, msg_daemonname, "Safe stop ready");
+			break;
+		}
 		if (call_hup != HUP_CLEAR) {
 			process_hup();
 			internal_state_update = UPDATE_MOM_STATE;
@@ -8889,6 +8944,30 @@ main(int argc, char *argv[])
 
 	if (exiting_tasks)
 		scan_for_exiting();
+#ifndef WIN32
+	if (!kill_jobs_on_exit) {
+		time_now = time(NULL);
+		for (pjob = GET_NEXT(svr_alljobs); pjob; pjob = GET_NEXT(pjob->ji_alljobs)) {
+			int running = check_job_substate(pjob, JOB_SUBSTATE_RUNNING);
+			if (!running && !check_job_substate(pjob, JOB_SUBSTATE_SUSPEND) &&
+			    !check_job_substate(pjob, JOB_SUBSTATE_SCHSUSP))
+				continue;
+
+			pjob->ji_extended.ji_ext.ji_walltime_saved = 0;
+			if (running && pjob->ji_walltime_stamp > 0 && time_now >= pjob->ji_walltime_stamp &&
+			    pjob->ji_qs.ji_stime > 0) {
+				update_walltime(pjob);
+				pjob->ji_extended.ji_ext.ji_walltime_saved = time_now;
+				pjob->ji_extended.ji_ext.ji_walltime_start = pjob->ji_qs.ji_stime;
+			}
+			/* A quick save would omit the accumulated usage. */
+			get_jattr(pjob, JOB_ATR_resc_used)->at_flags |= ATR_VFLAG_MODIFY;
+			if (job_save(pjob) != 0)
+				log_event(PBSEVENT_ERROR, PBS_EVENTCLASS_JOB, LOG_ERR,
+					  pjob->ji_qs.ji_jobid, "Failed to save job on MoM exit");
+		}
+	}
+#endif
 	(void) mom_close_poll();
 	send_pending_updates();
 

@@ -582,3 +582,32 @@ class TestQdel(TestFunctional):
             JOB, {'job_state': 'F'}, id=jid, extend='x', max_attempts=20)
         self.server.expect(
             JOB, {'job_state': 'F'}, id=ajid, extend='x', max_attempts=20)
+
+    def _mixed_missing_ids(self, running):
+        """Each missing ID gets one error even after the last indexed job."""
+        active = []
+        if running:
+            active.append(self.server.submit(Job(TEST_USER)))
+            self.server.expect(JOB, {'job_state': 'R'}, id=active[0])
+        self.server.manager(MGR_CMD_SET, SERVER, {'scheduling': 'false'})
+        keep = self.server.submit(Job(TEST_USER))
+        queued = self.server.submit(Job(TEST_USER))
+        array = self.server.submit(Job(TEST_USER, {ATTR_J: '1-3'}))
+        seq, host = keep.split('.', 1)
+        missing = ['%d%s.%s' % (int(seq) + 10000 + i, suffix, host)
+                   for i, suffix in enumerate(('[1]', '[]', '', ''))]
+        ids = missing[:1] + [queued, array] + active + missing[1:]
+        with self.assertRaises(PbsDeleteError) as error:
+            self.server.delete(ids)
+        self.assertCountEqual(error.exception.msg,
+                              ['qdel: Unknown Job Id ' + j for j in missing])
+        for jid in [queued, array] + active:
+            self.server.expect(JOB, 'job_state', op=UNSET, id=jid)
+        self.assertTrue(self.server.isUp())
+        self.server.expect(JOB, {'job_state': 'Q'}, id=keep)
+
+    def test_qdel_trailing_missing_ids(self):
+        self._mixed_missing_ids(False)
+
+    def test_qdel_trailing_missing_ids_running(self):
+        self._mixed_missing_ids(True)

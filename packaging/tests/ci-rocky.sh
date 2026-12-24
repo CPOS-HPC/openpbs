@@ -22,6 +22,18 @@ builder() {
         "localhost/openpbs-builder:$ROCKY_VERSION" "$@"
 }
 [[ $(builder rpm --eval '%{?dist}') == ".el${ROCKY_VERSION%%.*}" ]]
+# Keep sanitizer packages and flags out of both RPM build environments.
+if [[ $ROCKY_VERSION == 8.10 && $PROFILE == hardened ]]; then
+    docker build -t localhost/openpbs-parsers - <<'EOF'
+FROM localhost/openpbs-builder:8.10
+USER root
+RUN dnf -y install clang compiler-rt
+USER builder
+EOF
+    timeout 600 docker run --rm --init --network=none --user "$BUILDER_UID:$(id -g)" \
+        -v "$PWD:/src:ro" -w /src -e HOME=/tmp -e CC=clang \
+        localhost/openpbs-parsers bash packaging/tests/parsers/run.sh
+fi
 builder python3 -B packaging/tests/vendor-profile.py
 builder env PYTHONPATH=test/fw python3 -B packaging/tests/gpu/test_policy.py
 builder python3 -B packaging/tests/gpu/test_hook.py

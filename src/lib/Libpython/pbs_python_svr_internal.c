@@ -60,6 +60,7 @@
 #include <list_link.h>
 #include <log.h>
 #include <attribute.h>
+#include "resource_cache.h"
 #include <resource.h>
 #include <server_limits.h>
 #include <server.h>
@@ -209,31 +210,6 @@ typedef struct _vnode_set_req {
 } vnode_set_req;
 
 static pbs_list_head pbs_vnode_set_list; /* list of vnode set requests */
-
-/**
- * @brief
- * 	The pbs_resource_value structure holds the cached resource values for
- *      Python py_resource object.
- *
- * @param[in]	py_resource - the Python pbs_resource object that will later
- * 				be set with values in 'value_list'.
- * @param[in]	py_resource_str_value - a Python string object representing
- * 					the values in 'value_list'.
- * @param[in]	attr_def_p - the resource definition for the resource list
- * 			     represented by 'py_resource'.
- * @param[in]	value_list - list of values cached for the 'py_resource' object
- * @param[in]	all_resc - links various pbs_resource_value structures.
- */
-typedef struct _pbs_resource_value {
-	PyObject *py_resource;
-	PyObject *py_resource_str_value;
-	attribute_def *attr_def_p; /* corresponding resource definition */
-	pbs_list_head value_list;  /* resource values to set */
-	pbs_list_link all_rescs;
-} pbs_resource_value;
-
-static pbs_list_head pbs_resource_value_list; /* list of resource */
-					      /* values to instantiate */
 
 static PyObject *PyPbsV1Module_Obj = NULL; /* pbs.v1 module object */
 
@@ -2056,6 +2032,7 @@ pbs_python_populate_attributes_to_python_class(PyObject *py_instance,
 					LOG_ERROR_ARG2("%s:failed to set resource <%s> to False",
 						       attr_def_p->at_name,
 						       PY_RESOURCE_HAS_VALUE);
+					Py_DECREF(py_attr_resc);
 					ret_rc = -1;
 				} else {
 					sprintf(log_buffer, "set py_resource %s %s to FALSE",
@@ -2066,6 +2043,8 @@ pbs_python_populate_attributes_to_python_class(PyObject *py_instance,
 							sizeof(pbs_resource_value));
 					if (resc_val ==
 					    NULL) {
+						Py_DECREF(py_attr_resc);
+						ret_rc = -1;
 						free_attrlist(&pheadp);
 						continue;
 					}
@@ -2084,9 +2063,7 @@ pbs_python_populate_attributes_to_python_class(PyObject *py_instance,
 					list_move(&pheadp,
 						  &resc_val->value_list);
 
-					append_link(&pbs_resource_value_list,
-						    &resc_val->all_rescs,
-						    (pbs_resource_value *) resc_val);
+					cache_resource(resc_val);
 					resc_val->py_resource_str_value =
 						py_resource_string_value(resc_val);
 				}
@@ -2498,17 +2475,7 @@ load_cached_resource_value(PyObject *py_resource_match)
 	pbs_resource_value *resc_val = NULL;
 	int rc;
 
-	resc_val = (pbs_resource_value *) GET_NEXT(pbs_resource_value_list);
-	while (resc_val != NULL) {
-
-		if ((resc_val->py_resource != NULL) &&
-		    (py_resource_match == resc_val->py_resource)) {
-			break;
-		}
-
-		resc_val = (pbs_resource_value *) GET_NEXT(resc_val->all_rescs);
-	}
-
+	resc_val = cached_resource(py_resource_match);
 	if (resc_val == NULL) {
 		/* no match */
 		return (0); /* no cached value found */
@@ -2536,9 +2503,10 @@ load_cached_resource_value(PyObject *py_resource_match)
 				       resc_val->attr_def_p->at_name,
 				       PY_RESOURCE_HAS_VALUE);
 		}
+		unlink_resource(resc_val);
 		Py_DECREF(resc_val->py_resource);
+		Py_XDECREF(resc_val->py_resource_str_value);
 		free_attrlist(&resc_val->value_list);
-		delete_link(&resc_val->all_rescs);
 		free(resc_val);
 	}
 
@@ -5054,11 +5022,11 @@ pbs_python_clear_attributes()
 		/* save the next vnode_set_req item  */
 		nxp_resc_val = (pbs_resource_value *) GET_NEXT(resc_val->all_rescs);
 
+		unlink_resource(resc_val);
 		Py_CLEAR(resc_val->py_resource);
 		Py_CLEAR(resc_val->py_resource_str_value);
 		free_attrlist(&resc_val->value_list);
 
-		delete_link(&resc_val->all_rescs);
 		free(resc_val);
 		resc_val = nxp_resc_val;
 	}
@@ -12285,16 +12253,7 @@ pbsv1mod_meth_resource_str_value(PyObject *self, PyObject *args, PyObject *kwds)
 		return NULL;
 	}
 
-	resc_val = (pbs_resource_value *) GET_NEXT(pbs_resource_value_list);
-	while (resc_val != NULL) {
-
-		if ((resc_val->py_resource != NULL) &&
-		    (py_resource_match == resc_val->py_resource))
-			break;
-
-		resc_val = (pbs_resource_value *) GET_NEXT(resc_val->all_rescs);
-	}
-
+	resc_val = cached_resource(py_resource_match);
 	if (resc_val == NULL) {
 		/* no match */
 		Py_RETURN_NONE;

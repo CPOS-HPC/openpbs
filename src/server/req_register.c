@@ -512,6 +512,29 @@ req_register(struct batch_request *preq)
 	return;
 }
 
+/* Avoid routing a retry to a truncated destination. */
+static int
+moved_parent(struct depend_job *target, const job *parent)
+{
+	const char *server = strchr(parent->ji_qs.ji_destin, '@');
+	if (!server || !server[1] || strlen(server + 1) >= sizeof(target->dc_svr))
+		return 0;
+	strcpy(target->dc_svr, server + 1);
+	pbs_strncpy(target->dc_child, parent->ji_qs.ji_jobid, sizeof(target->dc_child));
+	return 1;
+}
+
+static void
+dependency_reason(char *reason, size_t size, const char *parent, int code, const char *msg)
+{
+	if (code == PBSE_HISTJOBID)
+		snprintf(reason, size, "%s %s, dependency satisfied", parent, msg_historyjobid);
+	else if (code == PBSE_HISTDEPEND)
+		snprintf(reason, size, "%s %s", parent, msg_histdepend);
+	else
+		snprintf(reason, size, "%s%s%s%s", msg_regrej, parent, msg ? " " : "", msg ? msg : "");
+}
+
 /**
  * @brief
  * 		post_doq (que not dog) - post request/reply processing for depend_on_que
@@ -525,29 +548,21 @@ post_doq(struct work_task *pwt)
 {
 	struct batch_request *preq = (struct batch_request *) pwt->wt_parm1;
 	char *jobid = preq->rq_ind.rq_register.rq_child;
-	char *msg;
+	char reason[LOG_BUF_SIZE];
+	const char *parent = preq->rq_ind.rq_register.rq_parent;
+	int code = preq->rq_reply.brp_code;
 	job *pjob;
 	job *ppjob;
 	struct depend_job pparent;
 	int rc;
 
-	if (preq->rq_reply.brp_code) {
-		/* request was rejected */
-		if (preq->rq_reply.brp_code == PBSE_HISTJOBID)
-			log_eventf(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_INFO, jobid,
-				   "%s %s, dependency satisfied", preq->rq_ind.rq_register.rq_parent, msg_historyjobid);
-		else if (preq->rq_reply.brp_code == PBSE_HISTDEPEND)
-			log_eventf(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_INFO, jobid,
-				   "%s %s", preq->rq_ind.rq_register.rq_parent, msg_histdepend);
-		else
-			log_eventf(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_INFO, jobid,
-				   "%s%s", msg_regrej, preq->rq_ind.rq_register.rq_parent);
+	if (code) {
+		/* log_eventf uses private storage. Keep a complete local reason
+		 * across lookups and remote registration for check_block/job_abt. */
+		dependency_reason(reason, sizeof(reason), parent, code, pbse_to_txt(code));
+		log_event(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_INFO, jobid, reason);
 
 		pjob = find_job(jobid);
-		if ((msg = pbse_to_txt(preq->rq_reply.brp_code)) != NULL) {
-			(void) strcat(log_buffer, " ");
-			(void) strcat(log_buffer, msg);
-		}
 		if (pjob) {
 			ppjob = find_job(preq->rq_ind.rq_register.rq_parent);
 			if (preq->rq_reply.brp_code == PBSE_JOB_MOVED) {
@@ -559,13 +574,7 @@ post_doq(struct work_task *pwt)
 					 "sending dependency request to remote server");
 				log_event(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_INFO, jobid, log_msg);
 				if (ppjob && (check_job_state(ppjob, JOB_STATE_LTR_MOVED)) && (check_job_substate(ppjob, JOB_SUBSTATE_MOVED))) {
-					char *destin;
-					/* job destination should be <remote queue>@<remote server> */
-					destin = strchr(ppjob->ji_qs.ji_destin, (int) '@');
-					if (destin != NULL) {
-						strncpy(pparent.dc_child, ppjob->ji_qs.ji_jobid, sizeof(pparent.dc_child));
-						destin++;
-						strncpy(pparent.dc_svr, destin, sizeof(pparent.dc_svr) - (destin - ppjob->ji_qs.ji_destin));
+					if (moved_parent(&pparent, ppjob)) {
 						rc = send_depend_req(pjob, &pparent, preq->rq_ind.rq_register.rq_dependtype,
 								     JOB_DEPEND_OP_REGISTER,
 								     SYNC_SCHED_HINT_NULL, post_doq);
@@ -573,18 +582,18 @@ post_doq(struct work_task *pwt)
 							snprintf(log_msg, sizeof(log_msg), "%s",
 								 "Failed to send dependency request to remote server, aborting job");
 							log_event(PBSEVENT_JOB, PBS_EVENTCLASS_JOB, LOG_ERR, jobid, log_msg);
-							check_block(pjob, log_buffer);
-							job_abt(pjob, log_buffer);
+							check_block(pjob, reason);
+							job_abt(pjob, reason);
 						}
 					} else {
 						/* Ideally if a job is moved, destination can not be empty */
 						/* If we come across an empty destination, abort the job */
-						check_block(pjob, log_buffer);
-						job_abt(pjob, log_buffer);
+						check_block(pjob, reason);
+						job_abt(pjob, reason);
 					}
 				} else {
-					check_block(pjob, log_buffer);
-					job_abt(pjob, log_buffer);
+					check_block(pjob, reason);
+					job_abt(pjob, reason);
 				}
 			} else if (preq->rq_reply.brp_code == PBSE_HISTJOBID) {
 				if (ppjob) {
@@ -594,8 +603,8 @@ post_doq(struct work_task *pwt)
 				}
 
 			} else {
-				check_block(pjob, log_buffer);
-				job_abt(pjob, log_buffer);
+				check_block(pjob, reason);
+				job_abt(pjob, reason);
 			}
 		}
 	}

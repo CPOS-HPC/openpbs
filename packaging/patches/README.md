@@ -12,4 +12,7 @@ Regression tests: Reproduction and measurable pass criteria
 Maintainer: Responsible team or person
 ```
 
-See [queue maintenance](../../docs/PATCH-MANAGEMENT.md). The initial series is empty.
+See [queue maintenance](../docs/PATCH-MANAGEMENT.md). The initial series is empty.
+
+The [downstream port manifest for issues 24–30](PORTS-24-30.md) records
+source attribution, Git commits, evidence and rollback steps.

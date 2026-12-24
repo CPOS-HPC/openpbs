@@ -117,6 +117,7 @@ struct rq_deletejoblist {
 	int mails;
 	char **rq_jobslist;
 	bool rq_resume;
+	bool rq_paused; /* a pending task still owns the request */
 	int jobid_to_resume;
 	int subjobid_to_resume;
 };

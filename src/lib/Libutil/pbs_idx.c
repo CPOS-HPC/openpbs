@@ -306,10 +306,9 @@ pbs_idx_free_ctx(void *ctx)
 bool
 pbs_idx_is_empty(void *idx)
 {
-	void *idx_ctx = NULL;
 	char **data = NULL;
 
-	if (pbs_idx_find(idx, NULL, (void **) &data, &idx_ctx) == PBS_IDX_RET_OK)
+	if (pbs_idx_find(idx, NULL, (void **) &data, NULL) == PBS_IDX_RET_OK)
 		return 0;
 
 	return 1;

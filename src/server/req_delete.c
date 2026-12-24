@@ -225,14 +225,21 @@ acct_del_write(char *jid, job *pjob, struct batch_request *preq, int nomail)
 /**
  * @brief check whether all jobs got deleted
  * 
- * @param[in] preply - reply struct
+ * @param[in] preq - deletion request
  * @return bool
  * @retval true - All jobs got deleted.
  * @retval false - more jobs pending to be deleted
  */
 static bool
-all_jobs_deleted(struct batch_reply *preply)
+all_jobs_deleted(struct batch_request *preq)
 {
+	struct rq_deletejoblist *list = &preq->rq_ind.rq_deletejoblist;
+	struct batch_reply *preply = &preq->rq_reply;
+	/* Missing IDs have no index entry but still need a reply status.
+	 * Keep the index alive across interleaved callbacks as well. */
+	if (list->rq_paused || list->jobid_to_resume != list->rq_count - 1)
+		return FALSE;
+
 	void *idx = preply->brp_un.brp_deletejoblist.undeleted_job_idx;
 
 	if (pbs_idx_is_empty(idx)) {
@@ -294,7 +301,7 @@ update_deljob_rply(struct batch_request *preq, char *jid, int errcode)
 		log_event(PBSEVENT_DEBUG, PBS_EVENTCLASS_SERVER, LOG_DEBUG,
 			  __func__, "update_deljob_rply invoked with empty job id");
 
-	return all_jobs_deleted(preply);
+	return all_jobs_deleted(preq);
 }
 
 /**
@@ -573,7 +580,7 @@ delete_pending_arrayjobs(struct batch_request *preq)
 
 	pbs_idx_free_ctx(idx_ctx);
 
-	return all_jobs_deleted(preply);
+	return all_jobs_deleted(preq);
 }
 
 /**
@@ -603,14 +610,15 @@ req_deletejob(struct batch_request *preq)
 	int count;
 	int j;
 	struct batch_reply *preply = &preq->rq_reply;
-	preply->brp_un.brp_deletejoblist.brp_delstatc = NULL;
-	preply->brp_count = 0;
 	int start_jobid = 0;
 	time_t begin_time = time(NULL);
 
 	if (preq->rq_type == PBS_BATCH_DeleteJobList) {
 
+		preq->rq_ind.rq_deletejoblist.rq_paused = FALSE;
 		if (!preq->rq_ind.rq_deletejoblist.rq_resume) {
+			preply->brp_un.brp_deletejoblist.brp_delstatc = NULL;
+			preply->brp_count = 0;
 			if (init_deljoblist(preq) != 0) {
 				log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_SERVER, LOG_DEBUG, __func__,
 						"Error while initializing deljoblist operation (init_deljoblist failed)");
@@ -650,6 +658,8 @@ req_deletejob(struct batch_request *preq)
 			log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_SERVER, LOG_DEBUG, __func__,
 				   "req_delete has been running for %d seconds, Pausing for other requests",
 				   QDEL_BREAKER_SECS);
+			if (preq->rq_type == PBS_BATCH_DeleteJobList)
+				preq->rq_ind.rq_deletejoblist.rq_paused = TRUE;
 			set_task(WORK_Interleave, 0, resume_deletion, preq);
 			return;
 		}
@@ -764,6 +774,8 @@ req_deletejob(struct batch_request *preq)
 					log_eventf(PBSEVENT_DEBUG3, PBS_EVENTCLASS_SERVER, LOG_DEBUG, __func__,
 						   "req_delete has been running for %d seconds, Pausing for other requests",
 						   QDEL_BREAKER_SECS);
+					if (preq->rq_type == PBS_BATCH_DeleteJobList)
+						preq->rq_ind.rq_deletejoblist.rq_paused = TRUE;
 					set_task(WORK_Interleave, 0, resume_deletion, preq);
 					return;
 				}
@@ -987,7 +999,7 @@ req_deletejob2(struct batch_request *preq, job *pjob)
 					kill((pid_t) pwtold->wt_event, SIGTERM);
 					set_job_substate(pjob, JOB_SUBSTATE_ABORT);
 					if (preq->rq_type == PBS_BATCH_DeleteJobList) {
-						/* let the caller know that the deljoblist request needs to be suspended */
+						preq->rq_ind.rq_deletejoblist.rq_paused = TRUE;
 						return 2;
 					}
 					return 0; /* all done for now */

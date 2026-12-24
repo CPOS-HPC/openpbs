@@ -45,6 +45,9 @@
 #include <stdlib.h>
 #include <sys/types.h>
 #include <time.h>
+#ifndef WIN32
+#include <unistd.h>
+#endif
 
 time_t time_now = 0;
 double wallfactor = 1.00;
@@ -181,9 +184,28 @@ recover_walltime(job *pjob)
 	assert(walltime_def != NULL);
 	used_walltime = find_resc_entry(resources_used, walltime_def);
 
-	/*
-	* if the used walltime is not set, try to recover it.
-	*/
+#ifndef WIN32
+	/* Only a verified surviving session may accrue a graceful-stop gap.
+	 * Preserve prior suspensions and never replace a hook-owned value. */
+	time_t saved = pjob->ji_extended.ji_ext.ji_walltime_saved;
+	pjob->ji_extended.ji_ext.ji_walltime_saved = 0;
+	if (saved >= pjob->ji_qs.ji_stime &&
+	    pjob->ji_extended.ji_ext.ji_walltime_start == pjob->ji_qs.ji_stime) {
+		if (!used_walltime || saved >= time_now ||
+		    (used_walltime->rs_value.at_flags & ATR_VFLAG_HOOK))
+			return;
+		for (pbs_task *task = GET_NEXT(pjob->ji_tasks); task; task = GET_NEXT(task->ti_jobtask)) {
+			pid_t sid = task->ti_qs.ti_sid;
+			if (task->ti_qs.ti_status == TI_STATE_RUNNING && sid > 1 && getsid(sid) == sid) {
+				set_attr_l(&used_walltime->rs_value, (long) ((time_now - saved) * wallfactor), INCR);
+				break;
+			}
+		}
+		return;
+	}
+#endif
+
+	/* Legacy/crash recovery without a saved resource. */
 	if (NULL == used_walltime) {
 		used_walltime = add_resource_entry(resources_used, walltime_def);
 		mark_attr_set(&used_walltime->rs_value);
